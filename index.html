@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -73,6 +73,10 @@
     <button class="nav" data-v="riwayat">
       <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
       Riwayat
+    </button>
+    <button type="button" class="nav cam-btn" id="camBtn" aria-label="Foto cepat">
+      <span class="cam-ico"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+      <span class="cam-lbl">Foto</span>
     </button>
     <button class="nav" data-v="spk">
       <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>
@@ -177,11 +181,14 @@
       </div>
       <div class="ai-meta">
         <span class="muted" id="aiQuota"></span>
-        <label class="ai-real"><input type="checkbox" id="aiReal"> Kirim nama asli</label>
+        <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-s sm" id="aiPref">Gaya saya</button><label class="ai-real"><input type="checkbox" id="aiReal"> Kirim nama asli</label></span>
       </div>
       <div class="ai-box">
         <div class="ai-log" id="aiLog"></div>
         <div class="chips ai-chips" id="aiChips">
+          <button type="button" class="chip" data-send="1" data-t="Buatkan rencana kunjungan hari ini, urutkan berdasarkan prioritas.">✦ Rencana hari ini</button>
+          <button type="button" class="chip" data-send="1" data-t="Supplier mana yang kualitasnya paling bermasalah, dan apa yang sebaiknya saya lakukan?">Supplier bermasalah</button>
+          <button type="button" class="chip" data-t="Atur follow-up untuk ">Atur follow-up</button>
           <button type="button" class="chip" data-t="Rapikan catatan ini: ">Rapikan catatan</button>
           <button type="button" class="chip" data-t="Buatkan draft WA follow-up untuk ">Draft WA follow-up</button>
           <button type="button" class="chip" data-t="Rangkum kroscek supplier ">Rangkum kroscek</button>
@@ -231,6 +238,14 @@
   <div id="lbC"></div>
 </div>
 
+<input type="file" accept="image/*" capture="environment" id="quickCam" class="hidden">
+<dialog id="camModal"><h2 style="margin-top:0">Foto bertanda</h2>
+  <img id="camImg" alt="Hasil foto" style="width:100%;max-height:55vh;object-fit:contain;border-radius:12px;margin-top:6px">
+  <p class="hint" id="camHint"></p>
+  <div class="btn-row"><button class="btn-s" id="camAgain">Foto lagi</button><button id="camSave">Simpan ke Galeri</button></div>
+  <button class="btn-s" id="camClose" style="width:100%;margin-top:8px">Tutup</button>
+</dialog>
+
 <dialog id="spkModal"><h2 style="margin-top:0" id="spkTitle">SPK baru</h2>
   <label>Tanggal mulai</label><input id="sp_m" type="date">
   <label>Tanggal selesai</label><input id="sp_s" type="date">
@@ -264,6 +279,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

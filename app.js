@@ -580,14 +580,77 @@ const thumbs = (ids, dl) =>
   ids.length
     ? `<div class="th">${ids.map((id) => `<div class="ph"><a href="${thumb(id, 1600)}" data-lb="${id}">${fimg(id)}</a>${dl ? `<button type="button" data-act="dlfoto" data-id="${id}" title="Unduh foto" aria-label="Unduh foto"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg></button>` : ""}</div>`).join("")}</div>`
     : "";
-async function downloadFoto(id) {
-  const { data } = await api({ action: "foto", id });
-  const a = document.createElement("a");
-  a.href = data;
-  a.download = `foto_${id}.jpg`;
+// ---------- Simpan / bagikan file (aman untuk iOS & mode aplikasi) ----------
+const isIOS =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+// base64 -> File tanpa fetch/await, supaya izin ketukan di iOS tidak hilang
+function dataToFile(data, name) {
+  const [h, b] = String(data).split(",");
+  const mime = (h.match(/:(.*?);/) || [])[1] || "image/jpeg";
+  const bin = atob(b),
+    u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new File([u], name, { type: mime });
+}
+// Unduh biasa lewat blob (Android/desktop). Tidak dipakai di iOS.
+function unduhFile(file) {
+  const u = URL.createObjectURL(file),
+    a = document.createElement("a");
+  a.href = u;
+  a.download = file.name;
+  a.rel = "noopener";
   document.body.appendChild(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}
+// Buka menu bagikan. Harus dipanggil langsung dari ketukan (tanpa await sebelumnya).
+async function shareFiles(files, text) {
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try {
+      await navigator.share(text ? { files, text } : { files });
+      return true;
+    } catch (e) {
+      if (e.name !== "AbortError")
+        toast("Menu bagikan gagal dibuka. Coba lagi.");
+      return false;
+    }
+  }
+  toast("Perangkat ini belum mendukung simpan lewat menu bagikan.");
+  return false;
+}
+async function simpanFoto(id) {
+  const name = `foto_${id}.jpg`;
+  if (!isIOS) {
+    unduhFile(dataToFile(await besar(id), name));
+    return;
+  }
+  // iOS: foto harus sudah siap di memori, baru menu bagikan dibuka ("Simpan Gambar")
+  if (!bigMem.has(id)) {
+    toast("Menyiapkan foto...");
+    await besar(id);
+    toast("Foto siap. Tekan tombol unduh sekali lagi.");
+    return;
+  }
+  await shareFiles([dataToFile(bigMem.get(id), name)]);
+}
+async function simpanSemua(ids) {
+  if (!isIOS) {
+    for (const f of ids) {
+      await simpanFoto(f);
+      await new Promise((ok) => setTimeout(ok, 350));
+    }
+    return;
+  }
+  if (!ids.every((id) => bigMem.has(id))) {
+    toast("Menyiapkan foto...");
+    for (const id of ids) await besar(id);
+    toast("Foto siap. Tekan tombol unduh sekali lagi.");
+    return;
+  }
+  await shareFiles(ids.map((id) => dataToFile(bigMem.get(id), `foto_${id}.jpg`)));
 }
 
 // ---------- Tampilan foto besar ----------
@@ -600,7 +663,7 @@ async function besar(id) {
     try {
       const d = (await api({ action: "foto", id })).data;
       bigMem.set(id, d);
-      if (bigMem.size > 8) bigMem.delete(bigMem.keys().next().value);
+      if (bigMem.size > 30) bigMem.delete(bigMem.keys().next().value);
       return d;
     } catch (e) {
       err = e;
@@ -656,15 +719,8 @@ $("lb").onclick = (e) => {
   if (e.target.id === "lb") lbClose();
 };
 $("lbDl").onclick = async () => {
-  const id = lb.ids[lb.i];
   try {
-    const data = await besar(id),
-      a = document.createElement("a");
-    a.href = data;
-    a.download = `foto_${id}.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    await simpanFoto(lb.ids[lb.i]); // foto sudah termuat di lightbox, jadi iOS langsung buka menu simpan
   } catch (err) {
     toast("Gagal: " + err.message);
   }
@@ -704,30 +760,36 @@ document.addEventListener("click", (e) => {
 });
 
 async function bagikan(text, ids) {
-  try {
-    if (ids.length && navigator.canShare) {
-      const files = [];
-      for (const id of ids.slice(0, 10)) {
-        const b = await (await fetch(await besar(id))).blob();
-        files.push(new File([b], `foto_${id}.jpg`, { type: "image/jpeg" }));
-      }
-      if (navigator.canShare({ files })) {
-        await navigator.share({ text, files });
+  const pakai = ids.slice(0, 10);
+  if (pakai.length && navigator.canShare) {
+    // Tap pertama: siapkan foto. Tap kedua: menu bagikan (izin ketukan masih segar).
+    if (!pakai.every((id) => bigMem.has(id))) {
+      toast("Menyiapkan foto...");
+      try {
+        for (const id of pakai) await besar(id);
+      } catch (e) {
+        toast("Foto gagal dimuat: " + e.message);
         return;
       }
+      toast("Foto siap. Tekan Bagikan sekali lagi.");
+      return;
     }
-  } catch (e) {
-    if (e.name === "AbortError") return;
+    const files = pakai.map((id) =>
+      dataToFile(bigMem.get(id), `foto_${id}.jpg`),
+    );
+    if (navigator.canShare({ files })) {
+      try {
+        await navigator.share({ text, files });
+        return;
+      } catch (e) {
+        if (e.name === "AbortError") return;
+      }
+    }
   }
-  if (ids.length)
-    toast(
-      "Foto tidak bisa dilampirkan otomatis di browser ini. Unduh foto lalu kirim manual.",
-    );
+  if (pakai.length)
+    toast("Foto tidak bisa dilampirkan otomatis di perangkat ini. Unduh foto lalu kirim manual.");
   const u = "https://wa.me/?text=" + encodeURIComponent(text);
-  if (!window.open(u, "_blank"))
-    toast(
-      "Browser memblokir pembukaan WhatsApp. Izinkan pop-up untuk situs ini lalu coba lagi.",
-    );
+  if (!window.open(u, "_blank")) window.location.href = u;
 }
 
 // ---------- Form (4 blok: Data klien, Status, Lokasi + foto rumah, Catatan) ----------
@@ -2323,20 +2385,15 @@ document.addEventListener("click", async (e) => {
         k.foto,
       ),
     );
-  } else if (a === "dlfoto")
-    busy(b, () =>
-      downloadFoto(id).catch((err) => toast("Gagal: " + err.message)),
-    );
+  }   else if (a === "dlfoto")
+    simpanFoto(id).catch((err) => toast("Gagal: " + err.message));
   else if (a === "kfoto")
     busy(b, async () => {
       const k = K.find((x) => x.id === id),
         all = k ? k.foto : [];
       if (!all.length) return toast("Belum ada foto.");
       try {
-        for (const f of all) {
-          await downloadFoto(f);
-          await new Promise((ok) => setTimeout(ok, 350));
-        }
+        await simpanSemua(all);
       } catch (err) {
         toast("Gagal: " + err.message);
       }
@@ -3156,6 +3213,66 @@ function aiKonteks(men, M, real, luas, teks) {
     }
   }
 
+  // Analisis tambahan sesuai topik pertanyaan (semua dihitung aplikasi)
+  const tRank = tSpk || /bermasalah|masalah|peringkat|ranking|terbaik|terburuk|paling/.test(q),
+    tRute = /rute|kunjung|jalan|prioritas|rencana|urut|hari ini/.test(q),
+    tTren = /tren|naik|turun|minggu|bulan|perkembangan|statistik|rekap/.test(q);
+  if (tRank) {
+    const rk = sup
+      .map((r) => ({ r, qk: kualitasSupplier(r.id) }))
+      .filter((x) => x.qk)
+      .sort((a, b) => a.qk.pLolos - b.qk.pLolos);
+    L.push("", "PERINGKAT KUALITAS SUPPLIER (dari lolos terendah)");
+    rk.slice(0, 15).forEach((x, i) =>
+      L.push(`${i + 1}. ${cd(x.r)}: lolos ${x.qk.pLolos}%, service ${x.qk.pSvc}%, retur ${x.qk.pRej}% dari ${x.qk.total} pcs`),
+    );
+    if (!rk.length) L.push("(belum ada data pengambilan)");
+  }
+  if (tTren) {
+    L.push("", "TREN KLIEN BARU PER MINGGU (mulai Senin)");
+    for (let i = 3; i >= 0; i--) {
+      const s = addDays(today, -(((dow(today) + 6) % 7) + i * 7)),
+        e = addDays(s, 7);
+      L.push(s + ": " + rows.filter((r) => { const t = ld(r.waktu); return t >= s && t < e; }).length + " klien baru");
+    }
+    const bln = {};
+    A.forEach((a) => {
+      const k = a.tgl.slice(0, 7);
+      bln[k] = bln[k] || { d: 0, x: 0 };
+      bln[k].d += a.diambil;
+      bln[k].x += a.ditolak;
+    });
+    Object.keys(bln).sort().slice(-4).forEach((k) =>
+      L.push(`Pengambilan ${k}: diambil ${bln[k].d} pcs, ditolak ${bln[k].x} pcs`),
+    );
+  }
+  if (tRute) {
+    const pr = {};
+    const tambah = (r, poin, ket) => {
+      pr[r.id] = pr[r.id] || { r, p: 0, k: [] };
+      pr[r.id].p += poin;
+      pr[r.id].k.push(ket);
+    };
+    belumFu.forEach((r) =>
+      tambah(r, 2 + Math.min(5, Math.max(0, dayDiff(r.fu, today))),
+        "follow-up " + (r.fu < today ? "terlambat " + dayDiff(r.fu, today) + " hari" : "hari ini")),
+    );
+    kBelum.forEach((x) => tambah(x.r, 3, "jadwal kroscek hari ini"));
+    svc.forEach((x) => {
+      if (x.t && dayDiff(x.t, today) >= 7)
+        tambah(x.r, 3, x.n + " pcs menunggu cek ulang " + dayDiff(x.t, today) + " hari");
+    });
+    due.forEach((x) => tambah(x.r, x.i.d < 0 ? 4 : 2, x.i.txt));
+    L.push("", "PRIORITAS KUNJUNGAN (skor dihitung aplikasi, makin tinggi makin mendesak)");
+    Object.values(pr)
+      .sort((a, b) => b.p - a.p)
+      .slice(0, 10)
+      .forEach((x, i) =>
+        L.push(`${i + 1}. ${cd(x.r)} [skor ${x.p}]${jarakInfo(x.r)}: ${x.k.join("; ")}`),
+      );
+    if (!Object.keys(pr).length) L.push("(tidak ada yang mendesak hari ini)");
+  }
+
   // Detail klien yang disebut di percakapan (maks 3)
   men.forEach((r) => {
     L.push("", "DETAIL KLIEN: " + cd(r), "Status: " + r.status);
@@ -3345,6 +3462,7 @@ async function aiKirim(teks) {
   aiDraw();
   aiNet();
   try {
+        aiThinkStart(teks);
     const men = [];
     for (const x of aiLog
       .filter((x) => x.r === "u")
@@ -3357,13 +3475,14 @@ async function aiKirim(teks) {
     }
     const mentioned = men.slice(0, 3);
     const hist = aiLog
-      .slice(-8)
+      .slice(-10)
       .map((x) => ({ r: x.r, t: aiMasking(x.t, M, real) }));
-    const berat = /rangkum|ringkas|kroscek|kualitas|laporan/i.test(teks);
+    const berat = aiBerat(teks);
     const res = await api({
       action: "ai",
       pesan: hist,
-      konteks: aiKonteks(mentioned, M, real, berat, teks),
+            konteks: aiKonteks(mentioned, M, real, berat, teks),
+      pref: aiMasking(aiPref(), M, real),
       berat,
     });
     const p = aiParse(res.teks);
@@ -3388,6 +3507,38 @@ async function aiKirim(teks) {
           })
           .filter(Boolean);
         if (!j.massal.length) delete j.massal;
+      }
+            if (Array.isArray(p.j.aksi)) {
+        const ok = /^\d{4}-\d{2}-\d{2}$/;
+        j.aksi = p.j.aksi
+          .slice(0, 10)
+          .map((e) => {
+            const k = String((e && e.klien) || "").trim(),
+              r = M.byCode.get(k) || (M.byName.get(k.toLowerCase()) || {}).r;
+            if (!r || String(r.id).startsWith("draft_")) return null;
+            const a = { id: r.id, jenis: String(e.jenis) };
+            if (a.jenis === "followup") {
+              if (!ok.test(String(e.tanggal)) || !FU_ST.includes(r.status)) return null;
+              a.tanggal = e.tanggal;
+            } else if (a.jenis === "dikunjungi") {
+              if (!r.fu || r.fuDone) return null;
+            } else if (a.jenis === "kroscek_hari") {
+              const h = String(e.hari || "").split(",").map((x) => x.trim()).filter(Boolean);
+              if (r.status !== "SPK" || !h.length || h.some((x) => !/^[0-6]$/.test(x)) || new Set(h).size !== h.length) return null;
+              a.hari = h.sort().join(",");
+            } else if (a.jenis === "status") {
+              if (!STATUS.includes(e.status) || e.status === "SPK" || e.status === r.status || r.status === "SPK") return null;
+              a.status = e.status;
+            } else if (a.jenis === "spk_draft") {
+              if (!["Siap Ambil", "SPK"].includes(r.status) || !ok.test(String(e.mulai)) || !ok.test(String(e.selesai))) return null;
+              a.mulai = e.mulai;
+              a.selesai = e.selesai;
+              a.target = Number.isInteger(Number(e.target)) && Number(e.target) > 0 ? Number(e.target) : "";
+            } else return null;
+            return a;
+          })
+          .filter(Boolean);
+        if (!j.aksi.length) delete j.aksi;
       }
       if (typeof p.j.catatan === "string")
         j.catatan = aiUnmask(p.j.catatan, M, real);
@@ -3427,6 +3578,90 @@ async function aiKirim(teks) {
   }
 }
 
+const aiBerat = (t) => /rangkum|ringkas|kroscek|kualitas|laporan|rencana|prioritas|bermasalah|analisis|tren/i.test(t);
+const AI_PREF = "keliling_ai_pref_v1";
+const aiPref = () => {
+  try { return localStorage.getItem(AI_PREF) || ""; } catch (e) { return ""; }
+};
+
+// Teks tahap "berpikir" yang berganti sesuai lama menunggu
+let aiTimer = null;
+function aiThinkStart(teks) {
+  const t0 = Date.now(),
+    tahap = aiBerat(teks)
+      ? [[0, "Membaca data kroscek & SPK…"], [4, "Menghitung peringkat & prioritas…"], [9, "Menyusun analisis…"], [18, "Masih berpikir, analisisnya cukup berat…"], [30, "Server sibuk, mencoba model cadangan…"]]
+      : [[0, "Membaca data keliling…"], [3, "Menganalisis…"], [7, "Menyusun jawaban…"], [15, "Masih berpikir…"], [28, "Server sibuk, mencoba model cadangan…"]];
+  clearInterval(aiTimer);
+  aiTimer = setInterval(() => {
+    const el = $("aiStage"),
+      sc = $("aiSec");
+    if (!el) return;
+    const s = Math.floor((Date.now() - t0) / 1000);
+    let tx = tahap[0][1];
+    tahap.forEach(([a, b]) => { if (s >= a) tx = b; });
+    el.textContent = tx;
+    if (sc) sc.textContent = s >= 3 ? s + " dtk" : "";
+  }, 500);
+}
+
+// Aksi usulan AI: selalu lewat konfirmasi dulu
+function aiAksiTeks(a, r) {
+  return a.jenis === "followup" ? `${r.nama}: follow-up ${a.tanggal}`
+    : a.jenis === "dikunjungi" ? `${r.nama}: tandai sudah dikunjungi`
+    : a.jenis === "kroscek_hari" ? `${r.nama}: kroscek tiap ${a.hari.split(",").map((h) => HARI[h]).join(", ")}`
+    : a.jenis === "status" ? `${r.nama}: status menjadi ${a.status}`
+    : `${r.nama}: buka draft SPK`;
+}
+function aiJalankan(x, btn) {
+  const L = (x.j.aksi || [])
+    .map((a) => ({ a, r: D.find((d) => d.id === a.id) }))
+    .filter((o) => o.r);
+  if (!L.length) return toast("Klien tidak ditemukan lagi.");
+  if (!confirm("Jalankan aksi berikut?\n\n" + L.map((o) => "- " + aiAksiTeks(o.a, o.r)).join("\n"))) return;
+  busy(btn, async () => {
+    let ok = 0, gagal = 0, spk = null;
+    for (const { a, r } of L) {
+      try {
+        if (a.jenis === "followup" || a.jenis === "status") {
+          const res = await api({
+            action: "update",
+            ...payload(r),
+            ...(a.jenis === "followup" ? { fu: a.tanggal } : { status: a.status }),
+          });
+          const i = D.findIndex((d) => d.id === r.id);
+          if (i >= 0) D[i] = res.rec;
+        } else if (a.jenis === "dikunjungi") {
+          const res = await api({ action: "fuDone", id: r.id, done: true });
+          r.fuDone = res.fuDone;
+        } else if (a.jenis === "kroscek_hari") {
+          const res = await api({ action: "kSet", id: r.id, hari: a.hari });
+          r.kHari = res.kHari;
+          r.kNext = "";
+        } else if (a.jenis === "spk_draft") {
+          if (!spk) spk = { r, a };
+          continue;
+        }
+        ok++;
+      } catch (e) {
+        gagal++;
+      }
+    }
+    saveToLocalCache();
+    if (!gagal) { x.done = true; aiSave(); }
+    renderAll();
+    aiDraw();
+    if (spk) {
+      openSpk(spk.r.id, null, spk.r.status !== "SPK");
+      $("sp_m").value = spk.a.mulai;
+      $("sp_s").value = spk.a.selesai;
+      $("sp_t").value = spk.a.target || "";
+      toast("Draft SPK dibuka. Periksa dulu, lalu tekan Simpan SPK.");
+    } else {
+      toast(gagal ? `${ok} berhasil, ${gagal} gagal. Tekan lagi untuk mengulang.` : `${ok} aksi dijalankan`);
+    }
+  });
+}
+
 function aiDraw() {
   const box = $("aiLog");
   if (!box) return;
@@ -3437,14 +3672,14 @@ function aiDraw() {
         x.ids && x.ids.length === 1 ? D.find((d) => d.id === x.ids[0]) : null;
       return `<div class="ai-msg m"><div>${aiFmt(x.t)}</div><div class="ai-acts">
       <button type="button" class="btn-s sm ai-ico" data-ai="copy" data-i="${i}" title="Salin" aria-label="Salin"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
-      ${x.j && x.j.massal ? (x.done ? `<button type="button" class="btn-s sm" disabled>Sudah diterapkan</button>` : `<button type="button" class="sm" data-ai="massal" data-i="${i}">Terapkan ${x.j.massal.length} catatan</button>`) : x.j && !(x.ids && x.ids.length > 1) ? `<button type="button" class="sm" data-ai="pakai" data-i="${i}">Pakai ini</button>` : ""}
+      ${x.j && x.j.aksi ? (x.done ? `<button type="button" class="btn-s sm" disabled>Aksi sudah dijalankan</button>` : `<button type="button" class="sm" data-ai="aksi" data-i="${i}">Jalankan ${x.j.aksi.length} aksi</button>`) : x.j && x.j.massal ? (x.done ? `<button type="button" class="btn-s sm" disabled>Sudah diterapkan</button>` : `<button type="button" class="sm" data-ai="massal" data-i="${i}">Terapkan ${x.j.massal.length} catatan</button>`) : x.j && !(x.ids && x.ids.length > 1) && (x.j.catatan != null || x.j.status || x.j.estimasi != null) ? `<button type="button" class="sm" data-ai="pakai" data-i="${i}">Pakai ini</button>` : ""}
       ${c && c.hp ? `<button type="button" class="btn-s sm" data-ai="wa" data-i="${i}">Buka WA</button>` : ""}
     </div></div>`;
     })
     .join("");
   if (!h && !aiBusy && !aiErr) h = aiWelcome();
   if (aiBusy)
-    h += `<div class="ai-msg m wait"><span class="dots"><i></i><i></i><i></i></span></div>`;
+    h += `<div class="ai-msg m wait"><span class="dots"><i></i><i></i><i></i></span><span class="ai-stage" id="aiStage">Membaca data keliling…</span><span class="ai-sec" id="aiSec"></span></div>`;
   if (aiErr) h += `<div class="ai-msg m err">${esc(aiErr)}</div>`;
   box.innerHTML = h;
   box.scrollTop = box.scrollHeight;
@@ -3481,7 +3716,9 @@ function aiNet() {
   $("aiSend").disabled = off || aiBusy;
   $("aiIn").placeholder = off
     ? "Offline: Tanya AI butuh internet"
-    : "Tulis pesan...";
+    : aiBusy
+      ? "AI sedang berpikir…"
+      : "Tulis pesan...";
 }
 const aiGrow = () => {
   const t = $("aiIn");
@@ -3601,7 +3838,8 @@ $("aiLog").onclick = (e) => {
       () => toast("Gagal menyalin. Tekan lama teksnya untuk menyalin manual."),
     );
   else if (b.dataset.ai === "pakai") aiPakaiForm(x);
-  else if (b.dataset.ai === "massal") aiTerapkan(x, b);
+    else if (b.dataset.ai === "massal") aiTerapkan(x, b);
+  else if (b.dataset.ai === "aksi") aiJalankan(x, b);
   else if (b.dataset.ai === "wa") aiBukaWa(x);
 };
 $("aiChips").onclick = (e) => {
@@ -3644,6 +3882,15 @@ $("aiClear").onclick = () => {
   aiSave();
   aiDraw();
 };
+$("aiPref").onclick = () => {
+  const v = prompt(
+    "Gaya & kebiasaanmu (opsional, maks 400 huruf).\nContoh: Pakai bahasa santai, sapa dengan 'Pak/Bu', tutup dengan 'Terima kasih'.\nKosongkan untuk menghapus.",
+    aiPref(),
+  );
+  if (v === null) return;
+  try { localStorage.setItem(AI_PREF, v.trim().slice(0, 400)); } catch (e) {}
+  toast(v.trim() ? "Gaya tersimpan" : "Gaya dihapus");
+};
 $("aiReal").checked = aiRealOn();
 $("aiReal").onchange = () => {
   try {
@@ -3680,6 +3927,63 @@ window.addEventListener("offline", aiNet);
     subtree: true,
     attributes: true,
   });
+})();
+
+// ===== FOTO CEPAT: stempel tanggal + lokasi lengkap, disimpan ke Galeri (tidak masuk aplikasi) =====
+(function fotoCepat() {
+  let job = null,
+    file = null;
+  const pad = (n) => String(n).padStart(2, "0");
+  const namaFile = () => {
+    const d = new Date();
+    return `Foto_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.jpg`;
+  };
+  const bukaKamera = () => {
+    job = cariLokasi(8000); // GPS dicari sambil kamera terbuka
+    $("quickCam").click();
+  };
+  $("camBtn").onclick = bukaKamera;
+  $("camAgain").onclick = () => {
+    $("camModal").close();
+    bukaKamera();
+  };
+  $("camClose").onclick = () => $("camModal").close();
+
+  $("quickCam").onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) {
+      job = null;
+      return;
+    }
+    toast("Menambahkan stempel...");
+    try {
+      const st = await buatStempel({ nama: "" }, job);
+      st.nama = ""; // tanpa nama klien: hanya tanggal, alamat, koordinat
+      const data = await compress(f, st);
+      file = dataToFile(data, namaFile());
+      $("camImg").src = data; // gambar tetap tampil, bisa ditekan lama untuk simpan manual
+      $("camHint").textContent = isIOS
+        ? "Tekan Simpan ke Galeri, lalu pilih “Simpan Gambar” di menu yang muncul."
+        : "Tekan Simpan ke Galeri. Foto akan masuk ke unduhan/galeri HP.";
+      $("camModal").showModal();
+      if (!st.koor) toast("Lokasi tidak didapat, foto hanya bertanggal.");
+    } catch (err) {
+      toast("Gagal: " + err.message);
+    }
+    job = null;
+  };
+
+  $("camSave").onclick = async () => {
+    if (!file) return;
+    if (isIOS) {
+      // Tidak ada await sebelum share: izin ketukan masih berlaku
+      if (await shareFiles([file])) $("camModal").close();
+      return;
+    }
+    unduhFile(file);
+    toast("Foto diunduh. Cek galeri atau folder Downloads.");
+  };
 })();
 
 // ===== Sembunyikan dock bawah hanya saat keyboard HP benar-benar terbuka =====

@@ -1212,3 +1212,63 @@ body {
     min-height: 200px;
   }
 }
+
+/* ===== 16. TOMBOL FOTO CEPAT (tengah dock) ===== */
+.cam-btn { color: var(--brand); }
+.cam-btn .cam-ico { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; }
+.cam-btn .cam-ico svg { width: 18px; height: 18px; }
+
+@media (max-width: 760px) {
+  /* 7 item (6 menu + kamera) harus muat: dock dilebarkan, label dikecilkan */
+  .side { left: 8px; right: 8px; padding: 6px 4px; }
+  .nav[data-v] { font-size: 0.6rem; padding: 6px 0; letter-spacing: -0.01em; }
+  .nav[data-v] svg { width: 20px; height: 20px; flex: 0 0 20px; }
+
+  .side .cam-btn {
+    flex: 0 0 62px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+    margin: 0 2px;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    color: var(--brand);
+  }
+  .side .cam-btn:hover { background: transparent; color: var(--brand); }
+  .cam-btn .cam-ico {
+    width: 54px;
+    height: 54px;
+    margin-top: -22px;
+    border-radius: 50%;
+    color: #fff;
+    background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 72%, #000));
+    border: 3px solid var(--bg);
+    box-shadow: 0 6px 16px rgba(13, 148, 136, 0.45);
+  }
+  .cam-btn .cam-ico svg { width: 26px; height: 26px; }
+  .cam-btn .cam-lbl { font-size: 0.6rem; margin-top: 2px; font-weight: 600; }
+}
+
+/* ===== 17. AI SEDANG BERPIKIR ===== */
+.ai-msg.wait {
+  display: flex; align-items: center; gap: 10px;
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--border));
+  animation: aiGlow 1.8s ease-in-out infinite;
+}
+.ai-stage {
+  font-size: .84rem; font-weight: 600; white-space: normal;
+  background: linear-gradient(90deg, var(--muted) 20%, var(--brand) 50%, var(--muted) 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: aiShine 1.6s linear infinite;
+}
+.ai-sec { margin-left: auto; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@keyframes aiShine { to { background-position: -200% 0; } }
+@keyframes aiGlow {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 14px 0 color-mix(in srgb, var(--brand) 35%, transparent); }
+}
