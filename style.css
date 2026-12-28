@@ -1008,6 +1008,7 @@ svg.ico {
   gap: 16px;
   align-items: stretch;
 }
+.dc-bottom.dc-single { grid-template-columns: minmax(0, 1fr); }
 .dash-grid .card { margin-bottom: 0; width: 100%; min-width: 0; }
 .dash-more { margin-top: 10px; width: 100%; justify-content: center; }
 
@@ -1475,7 +1476,7 @@ img.ph-fail { color: transparent; background: var(--bad-surface); border: 1.5px 
   #stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 640px) {
-  .sg { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -1604,10 +1605,9 @@ img.ph-fail { color: transparent; background: var(--bad-surface); border: 1.5px 
   .dc-left, .dc-right, .dc-bottom { display: contents; }
   #cFu { order: 1; }
   #cKj { order: 2; }
-  #cSvc { order: 3; }
-  #cDue { order: 4; }
-  #cSt { order: 5; }
-  #cRec { order: 6; }
+  #cDue { order: 3; }
+  #cSt { order: 4; }
+  #cRec { order: 5; }
 
   .filters { grid-template-columns: 1fr 1fr; gap: 8px; }
   .filters .full { grid-column: 1 / -1; }

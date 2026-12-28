@@ -1116,52 +1116,25 @@ async function setFuDone(r, done) {
 const sOf = (id) =>
   S.filter((s) => s.sid === id).sort((a, b) => a.mulai.localeCompare(b.mulai));
 const ambilOf = (spkId) => A.filter((a) => a.spk === spkId);
+const belumOf = (a) =>
+  a.jenis === "Cek awal"
+    ? Math.max(0, (a.siap || 0) - (a.diambil || 0))
+    : a.ditolak || 0;
 function hitung(sp) {
   const L = ambilOf(sp.id),
-    target = sp.target || 0,
-    awal = L.filter((a) => a.jenis === "Cek awal"),
-    ulang = L.filter((a) => a.jenis === "Cek ulang");
-  const terangkut = L.reduce((n, a) => n + a.diambil, 0),
-    ditolak = L.reduce((n, a) => n + a.ditolak, 0);
-  const service =
-    awal.reduce((n, a) => n + (a.siap - a.diambil - a.ditolak), 0) -
-    ulang.reduce((n, a) => n + a.diambil + a.ditolak, 0);
+    target = sp.target || 0;
+  const terangkut = L.reduce((n, a) => n + (a.diambil || 0), 0),
+    belum = L.reduce((n, a) => n + belumOf(a), 0);
   return {
     target,
     terangkut,
-    ditolak,
-    service,
+    belum,
     sisa: Math.max(0, target - terangkut),
     selesai: target > 0 && terangkut >= target,
     n: L.length,
   };
 }
 const statusSpk = (h) => (h.selesai ? "Selesai" : "Berjalan");
-// Sejak kapan barang menunggu cek ulang (FIFO: cek ulang menghabiskan batch tertua dulu)
-function umurService(sid) {
-  let oldest = null;
-  sOf(sid).forEach((sp) => {
-    const L = ambilOf(sp.id)
-        .slice()
-        .sort((a, b) => a.tgl.localeCompare(b.tgl)),
-      q = [];
-    L.filter((a) => a.jenis === "Cek awal" && a.siap - a.diambil - a.ditolak > 0).forEach(
-      (a) => q.push({ t: a.tgl, n: a.siap - a.diambil - a.ditolak }),
-    );
-    let o = L.filter((a) => a.jenis === "Cek ulang").reduce(
-      (n, a) => n + a.diambil + a.ditolak,
-      0,
-    );
-    while (o > 0 && q.length) {
-      const u = Math.min(q[0].n, o);
-      q[0].n -= u;
-      o -= u;
-      if (!q[0].n) q.shift();
-    }
-    if (q.length && (!oldest || q[0].t < oldest)) oldest = q[0].t;
-  });
-  return oldest;
-}
 
 // ---------- Tanggal ----------
 const todayStr = () => {
@@ -1357,8 +1330,7 @@ function renderDash() {
   let totalTarget = 0,
     totalDikirim = 0,
     totalSisa = 0,
-    totalSvc = 0,
-    totalRej = 0,
+    totalBelum = 0,
     spkDoneCnt = 0,
     spkRunCnt = 0;
   spkValid.forEach((sp) => {
@@ -1366,13 +1338,16 @@ function renderDash() {
     totalTarget += h.target;
     totalDikirim += h.terangkut;
     totalSisa += h.sisa;
-    totalSvc += h.service;
-    totalRej += h.ditolak;
+    totalBelum += h.belum;
     if (h.selesai) spkDoneCnt++;
     else spkRunCnt++;
   });
   const pctGlobal = totalTarget
     ? Math.min(100, Math.round((totalDikirim / totalTarget) * 100))
+    : 0;
+  const totalChecked = totalDikirim + totalBelum;
+  const pctLolosAll = totalChecked
+    ? Math.round((totalDikirim / totalChecked) * 100)
     : 0;
   if ($("spkSumCnt")) $("spkSumCnt").textContent = `${spkValid.length} SPK`;
   if ($("spkSumSub"))
@@ -1391,8 +1366,7 @@ function renderDash() {
         <div class="hero-meta-pills">
           <span class="meta-chip">SPK Selesai: <b>${spkDoneCnt}</b></span>
           <span class="meta-chip">SPK Berjalan: <b>${spkRunCnt}</b></span>
-          <span class="meta-chip${totalSvc > 0 ? " warn" : ""}">Di Service: <b>${totalSvc} pcs</b></span>
-          <span class="meta-chip${totalRej > 0 ? " bad" : ""}">Ditolak: <b>${totalRej} pcs</b></span>
+          ${totalChecked > 0 ? `<span class="meta-chip">Rata-rata Lolos: <b>${pctLolosAll}%</b></span>` : ""}
         </div>`
       : `<p class="muted">Belum ada data SPK yang tercatat.</p>`;
   }
@@ -1404,7 +1378,7 @@ function renderDash() {
         `• Total barang SPK: ${totalTarget} pcs (${spkValid.length} SPK: ${spkDoneCnt} selesai, ${spkRunCnt} berjalan)`,
         `• Sudah dikirim: ${totalDikirim} pcs (${pctGlobal}%)`,
         `• Sisa belum dikirim: ${totalSisa} pcs`,
-        `• Di service: ${totalSvc} pcs | Ditolak: ${totalRej} pcs`,
+        ...(totalChecked > 0 ? [`• Rata-rata lolos pengecekan: ${pctLolosAll}%`] : []),
         "",
         "*Rincian per Supplier:*",
       ];
@@ -1412,9 +1386,9 @@ function renderDash() {
         const ss = sOf(r.id);
         const t = ss.reduce((a, s) => a + (s.target || 0), 0);
         const k = ss.reduce((a, s) => a + hitung(s).terangkut, 0);
-        const sv = ss.reduce((a, s) => a + hitung(s).service, 0);
+        const sSisa = Math.max(0, t - k);
         lines.push(
-          `- ${r.nama} (${ss.length} SPK): ${k}/${t} pcs${sv > 0 ? ` · service ${sv}` : ""}`,
+          `- ${r.nama} (${ss.length} SPK): ${k}/${t} pcs${sSisa > 0 ? ` (sisa ${sSisa})` : " (selesai)"}`,
         );
       });
       const txt = lines.join("\n");
@@ -1533,24 +1507,6 @@ function renderDash() {
         .join("")
     : `<p class="muted">Tidak ada kroscek yang harus dilakukan hari ini.</p>`;
 
-  const svAll = D.filter((r) => r.status === "SPK")
-    .map((r) => ({
-      r,
-      n: sOf(r.id).reduce((a, s) => a + hitung(s).service, 0),
-      t: umurService(r.id),
-    }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => (a.t || "").localeCompare(b.t || ""));
-  const sv = svAll.slice(0, 6);
-  $("svcList").innerHTML = sv.length
-    ? sv
-        .map(
-          (x) =>
-            `<div class="li go" data-go="detail" data-id="${esc(x.r.id)}"><span><b>${esc(x.r.nama)}</b><br><span class="muted">${x.n} pcs · ${x.t ? Math.max(0, dayDiff(x.t, today)) : 0} hari menunggu cek ulang</span></span></div>`,
-        )
-        .join("")
-    : `<p class="muted">Tidak ada barang yang menunggu cek ulang.</p>`;
-
   const dueAll = D.filter((r) => r.status === "SPK")
     .map((r) => ({ r, i: spkInfo(r.id) }))
     .filter((x) => x.i && !x.i.done && x.i.d <= 14)
@@ -1580,14 +1536,9 @@ function renderDash() {
     D.filter((r) => r.fu && !r.fuDone && FU_ST.includes(r.status)).length,
   );
   setCnt("kjCnt", jk.length);
-  setCnt("svcCnt", svAll.length);
   setCnt("dueCnt", dueAll.length);
   setCnt("bdDash", ruteHariIni.length || "");
-  const spkAlertCnt = new Set([
-    ...svAll.map((x) => x.r.id),
-    ...dueAll.map((x) => x.r.id),
-  ]).size;
-  setCnt("bdSpk", spkAlertCnt || "");
+  setCnt("bdSpk", dueAll.length || "");
 }
 
 let missFilter = "";
@@ -1683,20 +1634,17 @@ function kualitasSupplier(sid) {
   const spks = sOf(sid);
   if (!spks.length) return null;
   let totalLolos = 0,
-    totalSvc = 0,
-    totalRej = 0;
+    totalBelum = 0;
   spks.forEach((sp) => {
     const h = hitung(sp);
     totalLolos += h.terangkut;
-    totalSvc += h.service;
-    totalRej += h.ditolak;
+    totalBelum += h.belum;
   });
-  const total = totalLolos + totalSvc + totalRej;
+  const total = totalLolos + totalBelum;
   if (total === 0) return null;
   const pLolos = Math.round((totalLolos / total) * 100);
-  const pSvc = Math.round((totalSvc / total) * 100);
-  const pRej = Math.max(0, 100 - pLolos - pSvc);
-  return { total, totalLolos, totalSvc, totalRej, pLolos, pSvc, pRej };
+  const pBelum = Math.max(0, 100 - pLolos);
+  return { total, totalLolos, totalBelum, pLolos, pBelum };
 }
 
 function spkFiltered() {
@@ -1759,21 +1707,20 @@ function renderSpk() {
             ? `<div class="prog-box">
     <div class="prog-head">
       <span><b>Progres SPK ke-${i.n}:</b> ${i.h.terangkut}/${i.h.target} pcs (${progPct}%)</span>
-      <span class="muted">${i.h.sisa > 0 ? `Sisa ${i.h.sisa}` : "Target tercapai"}${i.h.service > 0 ? ` · ${i.h.service} service` : ""}</span>
+      <span class="muted">${i.h.sisa > 0 ? `Sisa ${i.h.sisa} pcs` : "Target tercapai"}</span>
     </div>
-    <div class="prog-track"><div class="prog-fill" style="width:${progPct}%"></div></div>
+    <div class="prog-track"><div class="prog-fill${i.h.sisa === 0 ? " done" : ""}" style="width:${progPct}%"></div></div>
   </div>`
             : "";
         const qHtml = q
           ? `<div class="quality-box">
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
-      <span><b>Kualitas Pengambilan:</b> ${q.pLolos}% Lolos (${q.totalLolos}/${q.total} pcs)</span>
-      <span class="muted">${q.pSvc}% Service · ${q.pRej}% Retur</span>
+      <span><b>Kualitas Pengecekan:</b> ${q.pLolos}% Lolos (${q.totalLolos}/${q.total} pcs)</span>
+      <span class="muted">${q.totalBelum > 0 ? `${q.totalBelum} belum lolos` : "Semua lolos"}</span>
     </div>
     <div class="quality-bar">
       <div class="q-lolos" style="width:${q.pLolos}%" title="${q.totalLolos} pcs lolos (${q.pLolos}%)"></div>
-      <div class="q-svc" style="width:${q.pSvc}%" title="${q.totalSvc} pcs service (${q.pSvc}%)"></div>
-      <div class="q-rej" style="width:${q.pRej}%" title="${q.totalRej} pcs retur (${q.pRej}%)"></div>
+      <div class="q-svc" style="width:${q.pBelum}%" title="${q.totalBelum} pcs belum lolos (${q.pBelum}%)"></div>
     </div>
   </div>`
           : "";
@@ -1799,15 +1746,8 @@ const kLepas = (sid) =>
   ); // laporan lama tanpa SPK
 const spkNo = (r, s) => sOf(r.id).findIndex((x) => x.id === s.id) + 1;
 const evTxt = (a) => {
-  if (a.jenis === "Cek awal") {
-    const svc = Math.max(0, a.siap - a.diambil - a.ditolak);
-    return (
-      `siap ${a.siap}, diambil ${a.diambil}` +
-      (a.ditolak > 0 ? `, ditolak ${a.ditolak}` : "") +
-      (svc > 0 ? `, service ${svc}` : "")
-    );
-  }
-  return `diambil ${a.diambil}, ditolak ${a.ditolak}`;
+  const b = belumOf(a);
+  return `Diambil ${a.diambil} pcs` + (b > 0 ? ` · belum lolos ${b} pcs` : "");
 };
 
 const kroscekItem = (k) => {
@@ -1822,13 +1762,13 @@ const evHtml = (s) =>
     .sort((a, b) => b.tgl.localeCompare(a.tgl))
     .map(
       (a) =>
-        `<div class="ev"><span>${fmtDay(a.tgl)} · <b>${a.jenis}</b> · ${evTxt(a)}${a.catatan ? `<br><span class="muted">${esc(a.catatan)}</span>` : ""}</span><span class="ev-acts"><button class="btn-s sm" data-act="ambiledit" data-id="${esc(a.id)}">Edit</button><button class="btn-d sm" data-act="ambildel" data-id="${esc(a.id)}">Hapus</button></span></div>`,
+        `<div class="ev"><span>${fmtDay(a.tgl)} · <b>${evTxt(a)}</b>${a.catatan ? `<br><span class="muted">${esc(a.catatan)}</span>` : ""}</span><span class="ev-acts"><button class="btn-s sm" data-act="ambiledit" data-id="${esc(a.id)}">Edit</button><button class="btn-d sm" data-act="ambildel" data-id="${esc(a.id)}">Hapus</button></span></div>`,
     )
     .join("");
 
 const sgHtml = (h) =>
   h.target
-    ? `<div class="sg"><div>Target<b>${h.target}</b></div><div>Terangkut<b>${h.terangkut}</b></div><div>Di service<b>${h.service}</b></div><div${h.ditolak > 0 ? ' class="bad"' : ""}>Ditolak<b>${h.ditolak}</b></div><div>Sisa target<b>${h.sisa}</b></div></div>`
+    ? `<div class="sg"><div>Target<b>${h.target}</b></div><div>Sudah dikirim<b>${h.terangkut}</b></div><div>Sisa target<b>${h.sisa}</b></div></div>`
     : `<p class="muted">Target belum diisi. Tekan Edit untuk mengisi target.</p>`;
 
 const spkBd = (s, h) => {
@@ -1892,7 +1832,6 @@ function renderDetail() {
   const myTotT = mySpks.reduce((a, s) => a + (s.target || 0), 0);
   const myTotK = mySpks.reduce((a, s) => a + hitung(s).terangkut, 0);
   const myTotS = mySpks.reduce((a, s) => a + hitung(s).sisa, 0);
-  const myTotSvc = mySpks.reduce((a, s) => a + hitung(s).service, 0);
   const myPct = myTotT ? Math.min(100, Math.round((myTotK / myTotT) * 100)) : 0;
   $("v-detail").innerHTML =
     `<button class="btn-s sm" data-act="back">‹ Kembali</button>
@@ -1900,7 +1839,7 @@ function renderDetail() {
     <p>${hpCell(r.hp)}<br>${esc(r.alamat) || "<span class='muted'>Alamat belum diisi</span>"}</p>
     <div class="rl">${mapBtns(r)}</div>
     ${mySpks.length && myTotT > 0 ? `<div class="prog-box" style="margin-top:10px">
-      <div class="prog-head"><span><b>Total seluruh SPK (${mySpks.length} SPK):</b> ${myTotK}/${myTotT} pcs (${myPct}%)</span><span class="muted">Sisa ${myTotS}${myTotSvc > 0 ? ` · ${myTotSvc} service` : ""}</span></div>
+      <div class="prog-head"><span><b>Total seluruh SPK (${mySpks.length} SPK):</b> ${myTotK}/${myTotT} pcs (${myPct}%)</span><span class="muted">Sisa ${myTotS} pcs</span></div>
       <div class="prog-track"><div class="prog-fill${myTotS === 0 ? " done" : ""}" style="width:${myPct}%"></div></div>
     </div>` : ""}
     <div class="btn-row"><button class="btn-s" data-act="xls" data-id="${esc(r.id)}">Unduh Excel</button><button class="btn-s" data-act="pdf" data-id="${esc(r.id)}">Unduh PDF</button></div></div>
@@ -2168,10 +2107,6 @@ function mapFilteredRows() {
     rows = rows.filter((r) => idsToday.has(r.id));
   } else if (mapFilter === "spk") {
     rows = rows.filter((r) => r.status === "SPK");
-  } else if (mapFilter === "svc") {
-    rows = rows.filter(
-      (r) => r.status === "SPK" && sOf(r.id).some((s) => hitung(s).service > 0),
-    );
   } else if (mapFilter === "fu") {
     rows = rows.filter(
       (r) => r.fu && !r.fuDone && FU_ST.includes(r.status) && r.fu <= addDays(today, 30),
@@ -2892,17 +2827,8 @@ document.addEventListener("click", async (e) => {
   } else if (a === "ambilnew") openAmbil(id);
   else if (a === "ambiledit") openAmbilEdit(id);
   else if (a === "ambildel") {
-    const x = A.find((z) => z.id === id),
-      sp = x && S.find((s) => s.id === x.spk);
-    if (!x || !sp) return;
-    const A0 = A;
-    A = A.filter((z) => z.id !== id);
-    const ok = hitung(sp).service >= 0;
-    A = A0;
-    if (!ok)
-      return toast(
-        "Tidak bisa dihapus: barang di service jadi minus. Hapus cek ulang terkait dulu.",
-      );
+    const x = A.find((z) => z.id === id);
+    if (!x) return;
     if (!confirm("Hapus catatan pengambilan ini?")) return;
     const i = A.indexOf(x);
     A.splice(i, 1);
@@ -3096,15 +3022,16 @@ const fnSuffix = (r, only) => (only ? "_SPK" + spkNo(r, only) : "");
 const spkRowsOut = (r, list) =>
   list.map((s) => {
     const h = hitung(s);
+    const tot = h.terangkut + h.belum;
     return {
       "SPK ke": spkNo(r, s),
       Mulai: s.mulai,
       Selesai: s.selesai,
       Target: h.target || "",
-      Terangkut: h.terangkut,
-      "Di service": h.service,
-      Ditolak: h.ditolak,
-      "Sisa target": h.target ? h.sisa : "",
+      "Sudah Dikirim": h.terangkut,
+      "Sisa Target": h.target ? h.sisa : "",
+      "Belum Lolos": h.belum,
+      "% Lolos": tot ? Math.round((h.terangkut / tot) * 100) + "%" : "-",
       Status: statusSpk(h),
     };
   });
@@ -3159,10 +3086,8 @@ function exportSupplierXls(r, only) {
           peng.push({
             "SPK ke": spkNo(r, s),
             Tanggal: a.tgl,
-            Jenis: a.jenis,
-            Siap: a.jenis === "Cek awal" ? a.siap : "",
             Diambil: a.diambil,
-            Ditolak: a.ditolak,
+            "Belum Lolos": belumOf(a),
             Catatan: a.catatan,
           }),
         ),
@@ -3267,10 +3192,9 @@ async function exportSupplierPdf(r, only) {
         "SPK",
         "Periode",
         "Target",
-        "Terangkut",
-        "Service",
-        "Ditolak",
+        "Dikirim",
         "Sisa",
+        "Belum Lolos",
         "Status",
       ],
       sp.map((s) => {
@@ -3280,9 +3204,8 @@ async function exportSupplierPdf(r, only) {
           cl(`${fmtDay(s.mulai)} - ${fmtDay(s.selesai)}`),
           h.target || "-",
           h.terangkut,
-          h.service,
-          h.ditolak,
           h.target ? h.sisa : "-",
+          h.belum,
           statusSpk(h),
         ];
       }),
@@ -3296,10 +3219,8 @@ async function exportSupplierPdf(r, only) {
           rows.push([
             `ke-${spkNo(r, s)}`,
             cl(fmtDay(a.tgl)),
-            a.jenis,
-            a.jenis === "Cek awal" ? a.siap : "-",
             a.diambil,
-            a.ditolak || (a.jenis === "Cek ulang" ? 0 : "-"),
+            belumOf(a),
             cl(a.catatan),
           ]),
         ),
@@ -3307,7 +3228,7 @@ async function exportSupplierPdf(r, only) {
     if (rows.length) {
       judul("Pengambilan barang");
       tbl(
-        ["SPK", "Tanggal", "Jenis", "Siap", "Diambil", "Ditolak", "Catatan"],
+        ["SPK", "Tanggal", "Diambil", "Belum Lolos", "Catatan"],
         rows,
       );
     }
@@ -3460,78 +3381,26 @@ $("spSave").onclick = () =>
     }
   });
 
-// ---------- Modal pengambilan (3 mode + edit) ----------
+// ---------- Modal pengambilan (simpel + edit) ----------
 let ambCtx = null;
 function abPreview() {
-  if (!ambCtx) return;
-  const h = hitung(ambCtx.sp);
-  const mode = ambCtx.edit ? ambCtx.edit.jenis : $("ab_j").value;
+  if (!ambCtx || !$("ab_prev")) return;
   const n = (id) => {
     const v = $(id).value.trim();
     if (v === "") return 0;
     const x = Number(v);
     return Number.isInteger(x) && x >= 0 ? x : NaN;
   };
-  if (mode === "Cek ulang" || mode === "Gabungan") {
-    const avail = ambCtx.edit
-      ? h.service + ambCtx.edit.diambil + ambCtx.edit.ditolak
-      : h.service;
-    const ud = n("ab_ud"),
-      ux = n("ab_ux");
-    $("ab_uInfo").textContent = `Barang di service tersedia: ${avail} pcs`;
-    if (isNaN(ud) || isNaN(ux)) {
-      $("ab_uPrev").textContent = "";
-    } else if (ud + ux > avail) {
-      $("ab_uPrev").textContent = `Melebihi sisa service (${avail} pcs)!`;
-    } else {
-      const rem = avail - (ud + ux);
-      $("ab_uPrev").textContent =
-        rem > 0
-          ? `Masih lanjut di service: ${rem} pcs`
-          : ud + ux > 0
-            ? "Semua barang service selesai dicek."
-            : "";
-    }
+  const d = n("ab_d"),
+    x = n("ab_x");
+  if (isNaN(d) || isNaN(x) || d + x === 0) {
+    $("ab_prev").textContent = "";
+    return;
   }
-  if (mode === "Cek awal" || mode === "Gabungan") {
-    const s = n("ab_s"),
-      d = n("ab_d"),
-      x = n("ab_ax");
-    if (isNaN(s) || isNaN(d) || isNaN(x) || s === 0) {
-      $("ab_aPrev").textContent = "";
-    } else if (d + x > s) {
-      $("ab_aPrev").textContent =
-        "Diambil + Ditolak tidak boleh melebihi Siap!";
-    } else {
-      const masuk = s - d - x;
-      $("ab_aPrev").textContent =
-        masuk > 0
-          ? `Masuk service (menunggu cek ulang): ${masuk} pcs`
-          : "Semua barang baru langsung lolos/selesai.";
-    }
-  }
-}
-function abSync() {
-  if (!ambCtx) return;
-  const h = hitung(ambCtx.sp);
-  const mode = ambCtx.edit ? ambCtx.edit.jenis : $("ab_j").value;
-  const showU = mode === "Cek ulang" || mode === "Gabungan";
-  const showA = mode === "Cek awal" || mode === "Gabungan";
-  $("ab_secU").classList.toggle("hidden", !showU);
-  $("ab_secA").classList.toggle("hidden", !showA);
-  if (ambCtx.edit) {
-    $("ab_info").textContent = `Mengedit catatan ${ambCtx.edit.jenis}.`;
-  } else {
-    const parts = [];
-    if (h.target) parts.push(`Sisa target: ${h.sisa} pcs`);
-    if (h.service > 0) parts.push(`Di service: ${h.service} pcs`);
-    $("ab_info").textContent =
-      parts.join(" · ") +
-      (h.service > 0 && mode === "Cek awal"
-        ? " — Pilih Gabungan jika sekaligus cek barang perbaikan."
-        : "");
-  }
-  abPreview();
+  const tot = d + x;
+  const pct = Math.round((d / tot) * 100);
+  $("ab_prev").textContent =
+    `Total dicek: ${tot} pcs · Lolos: ${d} pcs (${pct}%)${x > 0 ? ` · Belum lolos: ${x} pcs` : ""}`;
 }
 function openAmbil(spId) {
   const sp = S.find((x) => x.id === spId);
@@ -3539,18 +3408,13 @@ function openAmbil(spId) {
   ambCtx = { sp, edit: null };
   const h = hitung(sp);
   $("ambilTitle").textContent = "Catat pengambilan";
-  $("ab_wJ").classList.remove("hidden");
   $("ab_t").value = todayStr();
-  const sel = $("ab_j");
-  sel.querySelector('option[value="Cek ulang"]').disabled = h.service <= 0;
-  sel.querySelector('option[value="Gabungan"]').disabled = h.service <= 0;
-  sel.value =
-    h.service > 0 ? (h.sisa === 0 ? "Cek ulang" : "Gabungan") : "Cek awal";
-  ["ab_s", "ab_d", "ab_ax", "ab_ud", "ab_ux", "ab_c"].forEach(
-    (i) => ($(i).value = ""),
-  );
+  $("ab_info").textContent = h.target
+    ? `Target ${h.target} pcs · Sudah dikirim ${h.terangkut} pcs · Sisa ${h.sisa} pcs`
+    : "";
+  ["ab_d", "ab_x", "ab_c"].forEach((i) => ($(i).value = ""));
+  $("ab_prev").textContent = "";
   $("ab_err").textContent = "";
-  abSync();
   $("ambilModal").showModal();
 }
 function openAmbilEdit(id) {
@@ -3558,25 +3422,20 @@ function openAmbilEdit(id) {
   const sp = rec && S.find((x) => x.id === rec.spk);
   if (!rec || !sp) return;
   ambCtx = { sp, edit: rec };
-  $("ambilTitle").textContent = `Edit pengambilan (${rec.jenis})`;
-  $("ab_wJ").classList.add("hidden");
+  const h = hitung(sp);
+  $("ambilTitle").textContent = "Edit pengambilan";
   $("ab_t").value = rec.tgl || todayStr();
-  ["ab_s", "ab_d", "ab_ax", "ab_ud", "ab_ux"].forEach((i) => ($(i).value = ""));
-  if (rec.jenis === "Cek awal") {
-    $("ab_s").value = rec.siap;
-    $("ab_d").value = rec.diambil;
-    $("ab_ax").value = rec.ditolak || 0;
-  } else {
-    $("ab_ud").value = rec.diambil;
-    $("ab_ux").value = rec.ditolak || 0;
-  }
+  $("ab_info").textContent = h.target
+    ? `Target ${h.target} pcs · Sudah dikirim ${h.terangkut} pcs · Sisa ${h.sisa} pcs`
+    : "";
+  $("ab_d").value = rec.diambil || 0;
+  $("ab_x").value = belumOf(rec) || 0;
   $("ab_c").value = rec.catatan || "";
   $("ab_err").textContent = "";
-  abSync();
+  abPreview();
   $("ambilModal").showModal();
 }
-$("ab_j").onchange = abSync;
-["ab_s", "ab_d", "ab_ax", "ab_ud", "ab_ux"].forEach((id) => {
+["ab_d", "ab_x"].forEach((id) => {
   if ($(id)) $(id).oninput = abPreview;
 });
 $("abCancel").onclick = () => $("ambilModal").close();
@@ -3584,7 +3443,6 @@ $("abSave").onclick = () =>
   busy($("abSave"), async () => {
     const sp = ambCtx.sp,
       edit = ambCtx.edit,
-      mode = edit ? edit.jenis : $("ab_j").value,
       tgl = $("ab_t").value,
       catatan = $("ab_c").value,
       err = (m) => ($("ab_err").textContent = m);
@@ -3594,53 +3452,32 @@ $("abSave").onclick = () =>
       return Number.isInteger(x) && x >= 0 ? x : NaN;
     };
     if (!tgl) return err("Tanggal wajib diisi.");
-    const h0 = hitung(sp);
+    const diambil = n($("ab_d").value),
+      ditolak = n($("ab_x").value);
+    if (isNaN(diambil) || isNaN(ditolak))
+      return err("Jumlah harus angka bulat 0 atau lebih.");
+    if (diambil + ditolak === 0)
+      return err("Isi jumlah diambil atau belum lolos.");
 
-    if (edit) {
-      let siap = 0,
-        diambil = 0,
-        ditolak = 0;
-      if (mode === "Cek awal") {
-        siap = n($("ab_s").value);
-        diambil = n($("ab_d").value);
-        ditolak = n($("ab_ax").value);
-        if ([siap, diambil, ditolak].some(isNaN))
-          return err("Jumlah harus angka bulat 0 atau lebih.");
-        if (siap === 0) return err("Jumlah siap harus lebih dari 0.");
-        if (diambil + ditolak > siap)
-          return err("Diambil + Ditolak tidak boleh melebihi Siap.");
-      } else {
-        diambil = n($("ab_ud").value);
-        ditolak = n($("ab_ux").value);
-        if ([diambil, ditolak].some(isNaN))
-          return err("Jumlah harus angka bulat 0 atau lebih.");
-        if (diambil + ditolak === 0)
-          return err("Isi jumlah diambil atau ditolak.");
-      }
-      const sim = A.map((a) =>
-        a.id === edit.id ? { ...a, tgl, siap, diambil, ditolak, catatan } : a,
-      );
-      const A0 = A;
-      A = sim;
-      const hNew = hitung(sp);
-      A = A0;
-      if (hNew.service < 0)
-        return err("Perubahan ditolak: sisa barang di service menjadi minus.");
-      if (
-        h0.target > 0 &&
-        hNew.terangkut > h0.target &&
-        hNew.terangkut > h0.terangkut &&
-        !confirm(
-          `Total terangkut akan menjadi ${hNew.terangkut} pcs (melebihi target SPK ${h0.target} pcs). Lanjut simpan?`,
-        )
+    const h0 = hitung(sp);
+    const deltaDiambil = edit ? diambil - (edit.diambil || 0) : diambil;
+    const nextTerangkut = h0.terangkut + deltaDiambil;
+    if (
+      h0.target > 0 &&
+      nextTerangkut > h0.target &&
+      nextTerangkut > h0.terangkut &&
+      !confirm(
+        `Total sudah dikirim akan menjadi ${nextTerangkut} pcs (melebihi target SPK ${h0.target} pcs). Lanjut simpan?`,
       )
-        return;
-      try {
+    )
+      return;
+
+    try {
+      if (edit) {
         const res = await api({
           action: "ambilUpdate",
           id: edit.id,
           tgl,
-          siap,
           diambil,
           ditolak,
           catatan,
@@ -3651,111 +3488,29 @@ $("abSave").onclick = () =>
         $("ambilModal").close();
         renderAll();
         toast("Catatan pengambilan diperbarui");
-      } catch (e) {
-        err(e.message);
-      }
-      return;
-    }
-
-    // Create new pickup (Cek awal / Cek ulang / Gabungan)
-    let req = null,
-      addedDiambil = 0;
-    if (mode === "Gabungan") {
-      const uDiambil = n($("ab_ud").value),
-        uDitolak = n($("ab_ux").value),
-        siap = n($("ab_s").value),
-        diambil = n($("ab_d").value),
-        ditolak = n($("ab_ax").value);
-      if ([uDiambil, uDitolak, siap, diambil, ditolak].some(isNaN))
-        return err("Jumlah harus angka bulat 0 atau lebih.");
-      if (uDiambil + uDitolak === 0)
-        return err("Isi jumlah cek ulang (diambil atau ditolak).");
-      if (uDiambil + uDitolak > h0.service)
-        return err(`Cek ulang melebihi sisa service (${h0.service} pcs).`);
-      if (siap === 0) return err("Jumlah siap barang baru harus lebih dari 0.");
-      if (diambil + ditolak > siap)
-        return err("Diambil + Ditolak barang baru tidak boleh melebihi Siap.");
-      addedDiambil = uDiambil + diambil;
-      req = {
-        action: "ambilSave",
-        sid: sp.sid,
-        spk: sp.id,
-        tgl,
-        jenis: "Gabungan",
-        uDiambil,
-        uDitolak,
-        siap,
-        diambil,
-        ditolak,
-        catatan,
-      };
-    } else if (mode === "Cek ulang") {
-      const diambil = n($("ab_ud").value),
-        ditolak = n($("ab_ux").value);
-      if ([diambil, ditolak].some(isNaN))
-        return err("Jumlah harus angka bulat 0 atau lebih.");
-      if (diambil + ditolak === 0)
-        return err("Isi jumlah diambil atau ditolak.");
-      if (diambil + ditolak > h0.service)
-        return err(`Cek ulang melebihi sisa service (${h0.service} pcs).`);
-      addedDiambil = diambil;
-      req = {
-        action: "ambilSave",
-        sid: sp.sid,
-        spk: sp.id,
-        tgl,
-        jenis: "Cek ulang",
-        siap: 0,
-        diambil,
-        ditolak,
-        catatan,
-      };
-    } else {
-      const siap = n($("ab_s").value),
-        diambil = n($("ab_d").value),
-        ditolak = n($("ab_ax").value);
-      if ([siap, diambil, ditolak].some(isNaN))
-        return err("Jumlah harus angka bulat 0 atau lebih.");
-      if (siap === 0) return err("Jumlah siap harus lebih dari 0.");
-      if (diambil + ditolak > siap)
-        return err("Diambil + Ditolak tidak boleh melebihi Siap.");
-      addedDiambil = diambil;
-      req = {
-        action: "ambilSave",
-        sid: sp.sid,
-        spk: sp.id,
-        tgl,
-        jenis: "Cek awal",
-        siap,
-        diambil,
-        ditolak,
-        catatan,
-      };
-    }
-
-    if (
-      h0.target > 0 &&
-      h0.terangkut + addedDiambil > h0.target &&
-      !confirm(
-        `Total terangkut akan menjadi ${h0.terangkut + addedDiambil} pcs (melebihi target SPK ${h0.target} pcs). Lanjut simpan?`,
-      )
-    )
-      return;
-
-    try {
-      const res = await api(req);
-      const recs = Array.isArray(res.recs) ? res.recs : [res.rec];
-      recs.forEach((rec) => A.push(rec));
-      saveToLocalCache();
-      $("ambilModal").close();
-      renderAll();
-      toast(
-        !h0.selesai && hitung(sp).selesai
-          ? "SPK selesai! Tombol SPK baru sudah muncul."
-          : mode === "Gabungan"
-            ? "Cek ulang & barang baru tersimpan"
+      } else {
+        const res = await api({
+          action: "ambilSave",
+          sid: sp.sid,
+          spk: sp.id,
+          tgl,
+          jenis: "Pengambilan",
+          siap: diambil + ditolak,
+          diambil,
+          ditolak,
+          catatan,
+        });
+        const recs = Array.isArray(res.recs) ? res.recs : [res.rec];
+        recs.forEach((rec) => A.push(rec));
+        saveToLocalCache();
+        $("ambilModal").close();
+        renderAll();
+        toast(
+          !h0.selesai && hitung(sp).selesai
+            ? "SPK selesai! Tombol SPK baru sudah muncul."
             : "Pengambilan tersimpan",
-      );
+        );
+      }
     } catch (e) {
       err(e.message);
     }
@@ -3967,14 +3722,6 @@ function aiKonteks(men, M, real, luas, teks) {
       .map((r) => ({ r, i: spkInfo(r.id) }))
       .filter((x) => x.i && !x.i.done && x.i.d <= 14)
       .sort((a, b) => a.i.d - b.i.d),
-    svc = sup
-      .map((r) => ({
-        r,
-        n: sOf(r.id).reduce((a, s) => a + hitung(s).service, 0),
-        t: umurService(r.id),
-      }))
-      .filter((x) => x.n > 0)
-      .sort((a, b) => (a.t || "").localeCompare(b.t || "")),
     L = [];
 
   L.push(
@@ -3990,14 +3737,16 @@ function aiKonteks(men, M, real, luas, teks) {
     "Jumlah supplier (klien berstatus SPK): " + sup.length,
     (() => {
       const spAll = S.filter((sp) => rows.some((r) => r.id === sp.sid));
-      let tT = 0, tK = 0, tS = 0, tSv = 0, tRj = 0, nDone = 0;
+      let tT = 0, tK = 0, tS = 0, tB = 0, nDone = 0;
       spAll.forEach((sp) => {
         const h = hitung(sp);
-        tT += h.target; tK += h.terangkut; tS += h.sisa; tSv += h.service; tRj += h.ditolak;
+        tT += h.target; tK += h.terangkut; tS += h.sisa; tB += h.belum;
         if (h.selesai) nDone++;
       });
       const pct = tT ? Math.min(100, Math.round((tK / tT) * 100)) : 0;
-      return `TOTAL SELURUH SPK: ${spAll.length} SPK (${nDone} selesai, ${spAll.length - nDone} berjalan) | Total barang SPK: ${tT} pcs | Sudah dikirim: ${tK} pcs (${pct}%) | Sisa: ${tS} pcs | Di service: ${tSv} pcs | Ditolak: ${tRj} pcs`;
+      const totC = tK + tB;
+      const pLolos = totC ? Math.round((tK / totC) * 100) : 0;
+      return `TOTAL SELURUH SPK: ${spAll.length} SPK (${nDone} selesai, ${spAll.length - nDone} berjalan) | Total barang SPK: ${tT} pcs | Sudah dikirim: ${tK} pcs (${pct}%) | Sisa: ${tS} pcs` + (totC ? ` | Rata-rata lolos: ${pLolos}% (${tB} belum lolos)` : "");
     })(),
     "Follow-up BELUM dikunjungi (jatuh tempo/terlambat): " + belumFu.length,
   );
@@ -4049,26 +3798,6 @@ function aiKonteks(men, M, real, luas, teks) {
   });
   L.push("SPK jatuh tempo dalam 14 hari atau terlambat: " + due.length);
   due.slice(0, 10).forEach((x) => L.push("- " + cd(x.r) + ": " + x.i.txt));
-  L.push(
-    "Barang menunggu cek ulang (service): " +
-      svc.reduce((a, x) => a + x.n, 0) +
-      " pcs di " +
-      svc.length +
-      " supplier",
-  );
-  svc
-    .slice(0, 10)
-    .forEach((x) =>
-      L.push(
-        "- " +
-          cd(x.r) +
-          ": " +
-          x.n +
-          " pcs, " +
-          (x.t ? Math.max(0, dayDiff(x.t, today)) : 0) +
-          " hari menunggu",
-      ),
-    );
 
   // Data tambahan sesuai topik, hanya bila tidak ada nama klien yang disebut
   if (!men.length) {
@@ -4106,11 +3835,13 @@ function aiKonteks(men, M, real, luas, teks) {
             (qk
               ? "; lolos " +
                 qk.pLolos +
-                "%, service " +
-                qk.pSvc +
-                "%, retur " +
-                qk.pRej +
-                "%"
+                "% (" +
+                qk.totalLolos +
+                "/" +
+                qk.total +
+                " pcs, belum lolos " +
+                qk.totalBelum +
+                " pcs)"
               : ""),
         );
       });
@@ -4146,7 +3877,7 @@ function aiKonteks(men, M, real, luas, teks) {
                 : "AMAN";
         risks.push({
           sisaHari,
-          txt: `${cd(r)} SPK ke-${idx + 1} [${level}]: ${h.terangkut}/${h.target} pcs (sisa ${h.sisa} pcs, service ${h.service} pcs), deadline ${sp.selesai} (${sisaHari >= 0 ? "sisa " + sisaHari + " hari, perlu " + rate + " pcs/hari" : "terlambat " + -sisaHari + " hari"}), kroscek terakhir ${lastK}`,
+          txt: `${cd(r)} SPK ke-${idx + 1} [${level}]: ${h.terangkut}/${h.target} pcs (sisa ${h.sisa} pcs), deadline ${sp.selesai} (${sisaHari >= 0 ? "sisa " + sisaHari + " hari, perlu " + rate + " pcs/hari" : "terlambat " + -sisaHari + " hari"}), kroscek terakhir ${lastK}`,
         });
       });
     });
@@ -4235,9 +3966,6 @@ function aiKonteks(men, M, real, luas, teks) {
       if (i.d < 0) reasons.push(`SPK terlambat ${-i.d} hari (${i.h.terangkut}/${i.h.target} pcs)`);
       else if (i.d <= 10 && i.h.target > 0 && i.h.sisa / i.h.target >= 0.4)
         reasons.push(`deadline ${i.d} hari lagi tapi masih kurang ${i.h.sisa}/${i.h.target} pcs`);
-      const svAge = umurService(r.id);
-      if (i.h.service > 0 && svAge && dayDiff(svAge, today) >= 5)
-        reasons.push(`${i.h.service} pcs di service selama ${dayDiff(svAge, today)} hari`);
       const qk = kualitasSupplier(r.id);
       if (qk && qk.pLolos < 80) reasons.push(`kualitas lolos rendah (${qk.pLolos}%)`);
       if (reasons.length) warn.push({ r, reasons, score: reasons.length * 10 + Math.min(kAge, 30) });
@@ -4257,7 +3985,7 @@ function aiKonteks(men, M, real, luas, teks) {
       .sort((a, b) => a.qk.pLolos - b.qk.pLolos);
     L.push("", "PERINGKAT KUALITAS SUPPLIER (dari lolos terendah)");
     rk.slice(0, 15).forEach((x, i) =>
-      L.push(`${i + 1}. ${cd(x.r)}: lolos ${x.qk.pLolos}%, service ${x.qk.pSvc}%, retur ${x.qk.pRej}% dari ${x.qk.total} pcs`),
+      L.push(`${i + 1}. ${cd(x.r)}: lolos ${x.qk.pLolos}% (${x.qk.totalLolos}/${x.qk.total} pcs, belum lolos ${x.qk.totalBelum} pcs)`),
     );
     if (!rk.length) L.push("(belum ada data pengambilan)");
   }
@@ -4271,12 +3999,12 @@ function aiKonteks(men, M, real, luas, teks) {
     const bln = {};
     A.forEach((a) => {
       const k = a.tgl.slice(0, 7);
-      bln[k] = bln[k] || { d: 0, x: 0 };
+      bln[k] = bln[k] || { d: 0, b: 0 };
       bln[k].d += a.diambil;
-      bln[k].x += a.ditolak;
+      bln[k].b += belumOf(a);
     });
     Object.keys(bln).sort().slice(-4).forEach((k) =>
-      L.push(`Pengambilan ${k}: diambil ${bln[k].d} pcs, ditolak ${bln[k].x} pcs`),
+      L.push(`Pengambilan ${k}: diambil ${bln[k].d} pcs, belum lolos ${bln[k].b} pcs`),
     );
   }
   if (tRute) {
@@ -4291,10 +4019,6 @@ function aiKonteks(men, M, real, luas, teks) {
         "follow-up " + (r.fu < today ? "terlambat " + dayDiff(r.fu, today) + " hari" : "hari ini")),
     );
     kBelum.forEach((x) => tambah(x.r, 3, "jadwal kroscek hari ini"));
-    svc.forEach((x) => {
-      if (x.t && dayDiff(x.t, today) >= 7)
-        tambah(x.r, 3, x.n + " pcs menunggu cek ulang " + dayDiff(x.t, today) + " hari");
-    });
     due.forEach((x) => tambah(x.r, x.i.d < 0 ? 4 : 2, x.i.txt));
     L.push("", "PRIORITAS KUNJUNGAN (skor dihitung aplikasi, makin tinggi makin mendesak)");
     Object.values(pr)
@@ -4333,13 +4057,13 @@ function aiKonteks(men, M, real, luas, teks) {
       ss.slice(-3).forEach((s, n) => {
         const h = hitung(s);
         L.push(
-          `SPK ke-${off + n + 1}: target ${h.target}, terangkut ${h.terangkut}, di service ${h.service}, ditolak ${h.ditolak}, ${statusSpk(h)}`,
+          `SPK ke-${off + n + 1}: target ${h.target}, sudah dikirim ${h.terangkut}, sisa ${h.sisa}, belum lolos ${h.belum}, ${statusSpk(h)}`,
         );
       });
       const qk = kualitasSupplier(r.id);
       if (qk)
         L.push(
-          `Kualitas: ${qk.pLolos}% lolos, ${qk.pSvc}% service, ${qk.pRej}% retur dari ${qk.total} pcs`,
+          `Kualitas: ${qk.pLolos}% lolos (${qk.totalLolos}/${qk.total} pcs, belum lolos ${qk.totalBelum} pcs)`,
         );
       const j = jadwalK(r);
       if (j) L.push("Jadwal kroscek: " + jadwalTxt(j));
@@ -4648,7 +4372,7 @@ function aiWelcome() {
       .map((r) => jadwalK(r))
       .filter((j) => j && j.hari.length && j.hariIni && !j.sudah).length;
   return `<div class="ai-empty"><div class="ai-hero">✦</div><b>Halo! Mau dibantu apa hari ini?</b>
-    <p class="muted">Saya membaca ringkasan data keliling kamu: follow-up, kroscek, SPK, dan barang di service.</p>
+    <p class="muted">Saya membaca ringkasan data keliling kamu: total seluruh SPK, follow-up, kroscek, dan progres pengiriman supplier.</p>
     <div class="ai-mini"><div><b>${fu}</b><span>Belum dikunjungi</span></div><div><b>${kr}</b><span>Kroscek hari ini</span></div><div><b>${sup.length}</b><span>Supplier</span></div></div>
     <p class="muted">Pilih saran di bawah, atau sebut nama klien supaya hasilnya bisa langsung dipakai di form.</p></div>`;
 }

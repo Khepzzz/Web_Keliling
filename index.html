@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -164,11 +164,10 @@
           <div class="card" id="cKj"><div class="card-h"><h2>Jadwal kroscek</h2><span class="pill" id="kjCnt"></span></div><div id="kJadwal"></div></div>
         </div>
         <div class="dc-right">
-          <div class="card" id="cSvc"><div class="card-h"><h2>Barang di service</h2><span class="pill" id="svcCnt"></span></div><div id="svcList"></div></div>
           <div class="card" id="cDue"><div class="card-h"><h2>SPK mau jatuh tempo</h2><span class="pill" id="dueCnt"></span></div><div id="spkDue"></div></div>
-        </div>
-        <div class="dc-bottom">
           <div class="card" id="cSt"><div class="card-h"><h2>Distribusi klien per status</h2></div><div id="barStatus"></div></div>
+        </div>
+        <div class="dc-bottom dc-single">
           <div class="card" id="cRec"><div class="card-h"><h2>Aktivitas terbaru</h2></div><div id="recent"></div></div>
         </div>
       </div>
@@ -238,7 +237,7 @@
           <button type="button" class="chip" data-send="1" data-t="Analisis semua SPK yang sedang berjalan: mana yang paling berisiko terlambat deadline berdasarkan sisa target, sisa hari, dan progres kroscek terakhir? Beri saran tindak lanjutnya.">Risiko deadline SPK</button>
           <button type="button" class="chip" data-send="1" data-t="Dari klien berstatus Siap Ambil dan Tertarik, siapa kandidat terbaik yang paling potensial untuk segera dinaikkan menjadi supplier SPK baru? Jelaskan alasannya.">Kandidat SPK baru</button>
           <button type="button" class="chip" data-send="1" data-t="Buatkan rencana kunjungan hari ini, urutkan berdasarkan prioritas.">Rencana hari ini</button>
-          <button type="button" class="chip" data-send="1" data-t="Supplier mana yang paling butuh perhatian saat ini (kualitas, service, atau lama belum dikroscek) dan apa yang sebaiknya saya lakukan?">Supplier butuh perhatian</button>
+          <button type="button" class="chip" data-send="1" data-t="Supplier mana yang paling butuh perhatian saat ini (kualitas, deadline, atau lama belum dikroscek) dan apa yang sebaiknya saya lakukan?">Supplier butuh perhatian</button>
           <button type="button" class="chip" data-t="Siapa saja klien di daerah ">Klien per daerah</button>
           <button type="button" class="chip" data-t="Atur follow-up untuk ">Atur follow-up</button>
           <button type="button" class="chip" data-t="Rapikan catatan ini: ">Rapikan catatan</button>
@@ -280,7 +279,6 @@
           <button type="button" class="chip on" data-mf="all">Semua</button>
           <button type="button" class="chip" data-mf="today">Kunjungan Hari Ini</button>
           <button type="button" class="chip" data-mf="spk">Supplier SPK</button>
-          <button type="button" class="chip" data-mf="svc">Ada Service</button>
           <button type="button" class="chip" data-mf="fu">Follow-up</button>
         </div>
         <div class="map-tools">
@@ -328,27 +326,11 @@
 
 <dialog id="ambilModal"><h2 style="margin-top:0" id="ambilTitle">Catat pengambilan</h2>
   <label for="ab_t">Tanggal</label><input id="ab_t" type="date">
-  <div id="ab_wJ"><label for="ab_j">Jenis pengambilan</label><select id="ab_j">
-    <option value="Cek awal">Barang baru (Cek awal)</option>
-    <option value="Cek ulang">Cek ulang barang service</option>
-    <option value="Gabungan">Gabungan (Barang baru + Cek ulang service)</option>
-  </select></div>
   <p class="hint" id="ab_info"></p>
-  <div id="ab_secU" class="sub-blk hidden">
-    <h4 id="ab_uTitle">Barang service (Cek ulang)</h4>
-    <p class="hint" id="ab_uInfo"></p>
-    <label for="ab_ud">Lolos / Diambil (pcs)</label><input id="ab_ud" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
-    <label for="ab_ux">Ditolak permanen / Retur (pcs)</label><input id="ab_ux" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
-    <p class="hint" id="ab_uPrev"></p>
-  </div>
-  <div id="ab_secA" class="sub-blk">
-    <h4 id="ab_aTitle">Barang baru (Cek awal)</h4>
-    <label for="ab_s">Siap dicek dari supplier (pcs)</label><input id="ab_s" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
-    <label for="ab_d">Lolos / Diambil (pcs)</label><input id="ab_d" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
-    <label for="ab_ax">Ditolak permanen (opsional, pcs)</label><input id="ab_ax" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
-    <p class="hint" id="ab_aPrev"></p>
-  </div>
-  <label for="ab_c">Catatan (opsional)</label><textarea id="ab_c" rows="2" maxlength="300"></textarea>
+  <label for="ab_d">Jumlah diambil / dikirim (pcs)</label><input id="ab_d" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+  <label for="ab_x">Belum lolos / retur (opsional, pcs)</label><input id="ab_x" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+  <p class="hint" id="ab_prev"></p>
+  <label for="ab_c">Catatan (opsional)</label><textarea id="ab_c" rows="2" maxlength="300" placeholder="Mis. kualitas bagus, atau catatan perbaikan..."></textarea>
   <p class="err" id="ab_err"></p>
   <div class="btn-row"><button class="btn-s" id="abCancel">Batal</button><button id="abSave">Simpan</button></div>
 </dialog>
@@ -372,6 +354,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
