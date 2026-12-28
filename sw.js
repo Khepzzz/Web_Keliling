@@ -1,4 +1,4 @@
-const CACHE_NAME = "keliling-pwa-v6";
+const CACHE_NAME = "keliling-pwa-v7";
 const CORE = [
   "./",
   "./index.html",

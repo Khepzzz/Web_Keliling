@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
 <title>Catatan Keliling Lapangan</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0a9aab">
+<meta name="theme-color" content="#4f46e5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -24,7 +27,7 @@
         <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="3"/></svg>
       </div>
       <h2>Catatan Keliling</h2>
-      <p class="auth-sub">Sistem Manajemen Kunjungan &amp; Supplier</p>
+      <p class="auth-sub">Sistem Operasional Lapangan &amp; Supplier SPK</p>
     </div>
     <div class="auth-body">
       <label for="passInput">Kata Sandi Akses</label>
@@ -44,7 +47,7 @@
 <div id="mainSection" class="app hidden">
   <header class="topbar">
     <div class="tb-brand">
-      <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="3"/></svg>
+      <span class="tb-logo"><svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="3"/></svg></span>
       <b>Keliling</b>
     </div>
     <span id="tbBadge" class="tb-badge">Data lokal aktif</span>
@@ -52,6 +55,7 @@
     <button type="button" class="tb-btn" id="tbDark" aria-label="Ganti tema"><svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     <button type="button" class="tb-btn tb-out" id="tbOut" aria-label="Keluar"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
   </header>
+
   <nav class="side">
     <div class="side-brand">
       <div class="brand-icon">
@@ -59,51 +63,58 @@
       </div>
       <div>
         <h1>Keliling</h1>
-        <span class="brand-sub">Sistem Lapangan</span>
+        <span class="brand-sub">Field Ops &amp; SPK</span>
       </div>
     </div>
+    <div class="nav-sec">Utama</div>
     <button class="nav on" data-v="dash">
       <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-      Dashboard
+      <span>Dashboard</span>
+      <span class="nav-bd" id="bdDash"></span>
     </button>
     <button class="nav" data-v="input">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-      Input
+      <span>Input</span>
     </button>
     <button class="nav" data-v="riwayat">
       <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-      Riwayat
+      <span>Riwayat</span>
     </button>
     <button type="button" class="nav cam-btn" id="camBtn" aria-label="Foto cepat">
       <span class="cam-ico"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
       <span class="cam-lbl">Foto</span>
     </button>
+    <div class="nav-sec">Operasional</div>
     <button class="nav" data-v="spk">
       <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>
-      Supplier
+      <span>Supplier</span>
+      <span class="nav-bd" id="bdSpk"></span>
     </button>
     <button class="nav" data-v="peta">
       <svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-      Peta
+      <span>Peta</span>
     </button>
-        <button class="nav" data-v="ai">
-      <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      Tanya AI
+    <button class="nav" data-v="ai">
+      <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
+      <span>Tanya AI</span>
     </button>
-    <button class="nav" id="syncBtn" title="Sinkronkan data">
-      <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-      <span id="syncText">Segarkan</span>
-    </button>
-    <div id="syncBadge" class="sync-badge">Data lokal aktif</div>
-    <button class="nav out" id="logoutBtn">
-      <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      Keluar
-    </button>
-    <button class="nav dark-toggle" id="darkBtn" title="Toggle dark/light mode">
-      <svg viewBox="0 0 24 24" id="darkIcon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-      <span id="darkLabel">Dark</span>
-    </button>
+    <div class="side-foot">
+      <div id="syncBadge" class="sync-badge">Data lokal aktif</div>
+      <button class="nav" id="syncBtn" title="Sinkronkan data">
+        <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <span id="syncText">Segarkan</span>
+      </button>
+      <button class="nav dark-toggle" id="darkBtn" title="Toggle dark/light mode">
+        <svg viewBox="0 0 24 24" id="darkIcon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span id="darkLabel">Dark</span>
+      </button>
+      <button class="nav out" id="logoutBtn">
+        <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        <span>Keluar</span>
+      </button>
+    </div>
   </nav>
+
   <main>
     <section id="v-dash" class="view">
       <div class="dash-head">
@@ -111,7 +122,12 @@
           <h2>Dashboard</h2>
           <span class="dash-date" id="dashDate"></span>
         </div>
-        <select id="period"><option value="7">7 hari</option><option value="30" selected>30 hari</option><option value="90">90 hari</option><option value="0">Semua</option></select>
+        <select id="period" aria-label="Filter periode dashboard">
+          <option value="0" selected>Semua</option>
+          <option value="7">7 hari</option>
+          <option value="30">30 hari</option>
+          <option value="90">90 hari</option>
+        </select>
       </div>
 
       <div id="routeBar" class="route-box hidden">
@@ -126,6 +142,20 @@
         </div>
       </div>
 
+      <div class="card hero-spk" id="cSpkSum">
+        <div class="card-h">
+          <div>
+            <h2>Total Barang SPK &amp; Pengiriman</h2>
+            <span class="muted" id="spkSumSub">Akumulasi seluruh SPK</span>
+          </div>
+          <div class="hero-spk-acts">
+            <span class="pill" id="spkSumCnt"></span>
+            <button type="button" class="btn-s sm" id="copySpkBtn">Salin Rekap WA</button>
+          </div>
+        </div>
+        <div id="spkSum"></div>
+      </div>
+
       <div class="grid" id="stats"></div>
 
       <div class="dash-grid">
@@ -134,33 +164,44 @@
           <div class="card" id="cKj"><div class="card-h"><h2>Jadwal kroscek</h2><span class="pill" id="kjCnt"></span></div><div id="kJadwal"></div></div>
         </div>
         <div class="dc-right">
-          <div class="card" id="cSpkSum"><div class="card-h"><h2>Progres &amp; kualitas SPK</h2><span class="pill" id="spkSumCnt"></span></div><div id="spkSum"></div></div>
-          <div class="card" id="cSt"><div class="card-h"><h2>Klien per status</h2></div><div id="barStatus"></div></div>
-        </div>
-        <div class="dc-bottom">
           <div class="card" id="cSvc"><div class="card-h"><h2>Barang di service</h2><span class="pill" id="svcCnt"></span></div><div id="svcList"></div></div>
           <div class="card" id="cDue"><div class="card-h"><h2>SPK mau jatuh tempo</h2><span class="pill" id="dueCnt"></span></div><div id="spkDue"></div></div>
+        </div>
+        <div class="dc-bottom">
+          <div class="card" id="cSt"><div class="card-h"><h2>Distribusi klien per status</h2></div><div id="barStatus"></div></div>
           <div class="card" id="cRec"><div class="card-h"><h2>Aktivitas terbaru</h2></div><div id="recent"></div></div>
         </div>
       </div>
     </section>
 
     <section id="v-input" class="view hidden">
-      <h2>Input data klien</h2>
+      <div class="page-head">
+        <h2>Input data klien</h2>
+        <span class="muted">Catat hasil kunjungan lapangan baru</span>
+      </div>
       <div class="card"><div id="formInput"></div><button id="saveBtn" style="width:100%">Simpan data</button></div>
     </section>
 
     <section id="v-riwayat" class="view hidden">
-      <h2>Riwayat data</h2>
-      <div class="card">
-        <div class="filters">
-          <div class="full"><label for="q">Cari</label><input id="q" type="search" placeholder="Nama, alamat, atau catatan"></div>
+      <div class="page-head">
+        <h2>Riwayat data</h2>
+        <span class="muted" id="count"></span>
+      </div>
+      <div class="card filter-card">
+        <div class="quick-chips" id="riwayatStChips"></div>
+        <div class="quick-chips miss-chips" id="riwayatMissChips">
+          <button type="button" class="chip on" data-miss="">Semua kelengkapan</button>
+          <button type="button" class="chip" data-miss="hp">Belum ada No HP</button>
+          <button type="button" class="chip" data-miss="loc">Belum ada Lokasi</button>
+          <button type="button" class="chip" data-miss="foto">Belum ada Foto</button>
+        </div>
+        <div class="filters" style="margin-top:10px">
+          <div class="full"><label for="q">Cari</label><input id="q" type="search" placeholder="Nama, alamat, no HP, atau catatan..."></div>
           <div><label for="stF">Status</label><select id="stF"></select></div>
-          <div><label for="pp">Tampil per halaman</label><select id="pp"><option>10</option><option>25</option><option>50</option></select></div>
+          <div><label for="pp">Per halaman</label><select id="pp"><option>10</option><option>25</option><option>50</option></select></div>
           <div><label for="tglMulai">Dari Tanggal</label><input id="tglMulai" type="date"></div>
           <div><label for="tglSelesai">Sampai Tanggal</label><input id="tglSelesai" type="date"></div>
         </div>
-        <p class="muted" id="count"></p>
         <div class="btn-row"><button class="btn-s" id="xlsBtn">Unduh Excel</button><button class="btn-s" id="pdfBtn">Unduh PDF</button><button class="btn-s" id="resetFilterBtn">Reset Filter</button></div>
       </div>
       <div id="list"></div>
@@ -168,48 +209,54 @@
     </section>
 
     <section id="v-spk" class="view hidden">
-      <div class="rh"><h2 style="margin:0">Supplier SPK</h2></div>
-      <div class="card" style="padding:14px 18px;margin-bottom:12px">
+      <div class="page-head">
+        <h2>Supplier SPK</h2>
+        <span class="muted" id="spkHeadMeta"></span>
+      </div>
+      <div class="card filter-card">
         <div class="filters">
-          <div class="full"><label for="spkQ">Cari Supplier</label><input id="spkQ" type="search" placeholder="Nama supplier..."></div>
+          <div class="full"><label for="spkQ">Cari Supplier</label><input id="spkQ" type="search" placeholder="Nama supplier atau alamat..."></div>
           <div><label for="spkSort">Urutkan</label><select id="spkSort"><option value="due">Jatuh tempo</option><option value="nama">Nama A–Z</option><option value="quality">Kualitas terbaik</option></select></div>
         </div>
       </div>
       <div id="spkList"></div>
     </section>
+
     <section id="v-ai" class="view hidden">
       <div class="rh">
-        <h2 style="margin:0">Tanya AI</h2>
-        <button type="button" class="btn-d sm" id="aiClear">Hapus percakapan</button>
+        <h2 style="margin:0">Asisten AI</h2>
+        <button type="button" class="btn-d sm" id="aiClear">Hapus chat</button>
       </div>
       <div class="ai-meta">
         <span class="muted" id="aiQuota"></span>
-        <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-s sm" id="aiPref">Gaya saya</button><label class="ai-real"><input type="checkbox" id="aiReal"> Kirim nama asli</label></span>
+        <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-s sm" id="aiPref">Gaya bahasa</button><label class="ai-real"><input type="checkbox" id="aiReal"> Kirim nama asli</label></span>
       </div>
       <div class="ai-box">
         <div class="ai-log" id="aiLog"></div>
         <div class="chips ai-chips" id="aiChips">
-          <button type="button" class="chip" data-send="1" data-t="Buatkan rencana kunjungan hari ini, urutkan berdasarkan prioritas.">✦ Rencana hari ini</button>
-          <button type="button" class="chip" data-send="1" data-t="Siapa saja prospek lama yang janjinya sudah lewat atau perlu dihubungi lagi, dan apa saran langkahnya?">Prospek siap dihubungi</button>
+          <button type="button" class="chip" data-send="1" data-t="Buatkan laporan rekap progres seluruh SPK dan kondisi lapangan saat ini yang rapi, singkat, dan siap dikirim ke atasan lewat WA.">✦ Laporan rekap bos</button>
+          <button type="button" class="chip" data-send="1" data-t="Analisis semua SPK yang sedang berjalan: mana yang paling berisiko terlambat deadline berdasarkan sisa target, sisa hari, dan progres kroscek terakhir? Beri saran tindak lanjutnya.">Risiko deadline SPK</button>
+          <button type="button" class="chip" data-send="1" data-t="Dari klien berstatus Siap Ambil dan Tertarik, siapa kandidat terbaik yang paling potensial untuk segera dinaikkan menjadi supplier SPK baru? Jelaskan alasannya.">Kandidat SPK baru</button>
+          <button type="button" class="chip" data-send="1" data-t="Buatkan rencana kunjungan hari ini, urutkan berdasarkan prioritas.">Rencana hari ini</button>
           <button type="button" class="chip" data-send="1" data-t="Supplier mana yang paling butuh perhatian saat ini (kualitas, service, atau lama belum dikroscek) dan apa yang sebaiknya saya lakukan?">Supplier butuh perhatian</button>
           <button type="button" class="chip" data-t="Siapa saja klien di daerah ">Klien per daerah</button>
           <button type="button" class="chip" data-t="Atur follow-up untuk ">Atur follow-up</button>
           <button type="button" class="chip" data-t="Rapikan catatan ini: ">Rapikan catatan</button>
-          <button type="button" class="chip" data-t="Buatkan draft WA follow-up untuk ">Draft WA follow-up</button>
           <button type="button" class="chip" data-t="Rangkum kroscek supplier ">Rangkum kroscek</button>
         </div>
         <div class="ai-bar">
-          <textarea id="aiIn" rows="1" maxlength="1500" placeholder="Tulis pesan..."></textarea>
+          <textarea id="aiIn" rows="1" maxlength="1500" placeholder="Tanyakan progres SPK, risiko deadline, kandidat supplier, atau area..."></textarea>
           <button type="button" id="aiSend" aria-label="Kirim"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
         </div>
       </div>
     </section>
+
     <section id="v-detail" class="view hidden"></section>
     <section id="v-spkd" class="view hidden"></section>
 
     <section id="v-peta" class="view hidden">
       <div class="rh">
-        <h2 style="margin:0">Peta</h2>
+        <h2 style="margin:0">Peta Lapangan</h2>
         <div class="map-head-ctrl">
           <select id="mapSt" style="width:auto"></select>
           <div class="map-tile-toggle">
@@ -325,6 +372,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

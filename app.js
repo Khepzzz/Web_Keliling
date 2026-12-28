@@ -2,7 +2,8 @@
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx7BaH87ogbbpuKYctBx8k1lRjJd1yFM0SttL2hPoiqEj7y7mX90tNCidWPRY6lZl4v/exec";
 
 const STATUS = ["Menolak","Ragu-ragu","Tertarik","Siap Ambil","SPK"];
-const COL = {"Menolak":"#b3372f","Ragu-ragu":"#c98400","Tertarik":"#2f6fd0","Siap Ambil":"#1b7a4b","SPK":"#7a3fb5"};
+const COL = {"Menolak":"#e11d48","Ragu-ragu":"#d97706","Tertarik":"#0284c7","Siap Ambil":"#059669","SPK":"#4f46e5"};
+const KROSCEK_CHIPS = ["Komponen", "Papan komponen", "Gambangan", "Proses rakit", "Siap cek", "Lanjut kekurangan", "Sudah diambil"];
 const HINT = {"Menolak":"Tidak mau.","Ragu-ragu":"Masih pikir-pikir.","Tertarik":"Mau, tapi belum berani ambil. Menunggu konfirmasi perajin.","Siap Ambil":"Sudah pasti, tinggal diambil.","SPK":"Sudah ambil / sudah SPK."};
 const NEXT = {"Tertarik":"Siap Ambil","Siap Ambil":"SPK"};
 const NEXT_LABEL = {"Tertarik":"Naikkan ke Siap Ambil","Siap Ambil":"Jadikan SPK"};
@@ -831,24 +832,28 @@ async function bagikan(text, ids) {
 }
 
 // ---------- Form (4 blok: Data klien, Status, Lokasi + foto rumah, Catatan) ----------
-const formHtml = (p) => `
+const formHtml = (p) => `<div class="form-grid">
 <div class="blk"><h3>Data klien</h3>
-  <label>Nama calon klien / toko *</label><input id="${p}nama" maxlength="100">
-  <label>Alamat</label><input id="${p}alamat" maxlength="200">
+  <label>Nama calon klien / toko *</label><input id="${p}nama" maxlength="100" placeholder="Contoh: Pak Budi">
+  <label>Alamat</label><input id="${p}alamat" maxlength="200" placeholder="Desa / Kecamatan">
   <label>No HP / WA</label><input id="${p}hp" type="tel" inputmode="tel" placeholder="08123456789">
 </div>
 <div class="blk"><h3>Status</h3>
-  <label>Status</label><select id="${p}st">${STATUS.map((s) => `<option>${s}</option>`).join("")}</select><p class="hint" id="${p}hint"></p>
+  <label>Pilih status</label>
+  <div class="st-pills" id="${p}stPills">${STATUS.map((s) => `<button type="button" class="st-pill" data-st="${s}" style="--c:${COL[s]}">${s}</button>`).join("")}</div>
+  <select id="${p}st" class="hidden">${STATUS.map((s) => `<option>${s}</option>`).join("")}</select>
+  <p class="hint" id="${p}hint"></p>
   <div id="${p}wEst"><label>Estimasi kirim per minggu</label><input id="${p}est" maxlength="60" placeholder="Contoh: 5 dus"></div>
   <div id="${p}wFu"><label>Tanggal follow-up</label><input id="${p}fu" type="date"></div>
 </div>
-<div class="blk"><h3>Lokasi dan foto rumah</h3>
+<div class="blk"><h3>Lokasi &amp; foto rumah</h3>
   <label>Lokasi (opsional)</label><input id="${p}mp" placeholder="Tempel link Google Maps">
-  <button type="button" class="btn-s sm" id="${p}gps" style="margin-top:6px">Ambil lokasi saya sekarang</button><div class="hint" id="${p}gi"></div>
+  <button type="button" class="btn-s sm" id="${p}gps" style="margin-top:8px">Ambil lokasi saya sekarang</button><div class="hint" id="${p}gi"></div>
   <label>Foto (opsional)</label>${photoHtml(p)}
 </div>
 <div class="blk"><h3>Catatan</h3>
-  <label>Catatan hasil obrolan</label><textarea id="${p}cat" rows="3" maxlength="800"></textarea>
+  <label>Catatan hasil obrolan</label><textarea id="${p}cat" rows="5" maxlength="800" placeholder="Tulis hasil kunjungan, kendala, atau kesepakatan..."></textarea>
+</div>
 </div>
 <p class="err" id="${p}err"></p>`;
 
@@ -866,6 +871,11 @@ function initForm(p, r = {}) {
   g("cat").value = r.catatan || "";
   const sync = () => {
     const s = g("st").value;
+    if (g("stPills")) {
+      g("stPills")
+        .querySelectorAll(".st-pill")
+        .forEach((b) => b.classList.toggle("on", b.dataset.st === s));
+    }
     g("wEst").classList.toggle(
       "hidden",
       !["Tertarik", "Siap Ambil", "SPK"].includes(s),
@@ -874,6 +884,14 @@ function initForm(p, r = {}) {
     g("hint").textContent = HINT[s];
   };
   g("st").onchange = sync;
+  if (g("stPills")) {
+    g("stPills").onclick = (e) => {
+      const b = e.target.closest(".st-pill");
+      if (!b) return;
+      g("st").value = b.dataset.st;
+      sync();
+    };
+  }
   sync();
   g("mp").oninput = () => {
     lat = lng = null;
@@ -902,6 +920,15 @@ function initForm(p, r = {}) {
     lng,
   }));
   return {
+    isDirty: () =>
+      Boolean(
+        g("nama").value.trim() ||
+          g("alamat").value.trim() ||
+          g("hp").value.trim() ||
+          g("mp").value.trim() ||
+          g("cat").value.trim() ||
+          ph.count() > 0,
+      ),
     async collect() {
       g("err").textContent = "";
       const nama = g("nama").value.trim(),
@@ -1325,59 +1352,80 @@ function renderDash() {
       .join("")}</div>` +
     `<div class="seg-leg">${STATUS.map((s) => `<div class="lg" data-go="riwayat" data-st="${s}" style="--c:${COL[s]}"><i></i><span>${s}</span><b>${cnt(s)}</b></div>`).join("")}</div>`;
 
-  // Progres & kualitas SPK keseluruhan (menggantikan Data baru per minggu)
-  const supAll = D.filter((r) => r.status === "SPK");
-  const spkActive = [];
-  let sumTarget = 0,
-    sumAngkut = 0,
-    sumSisa = 0,
-    allLolos = 0,
-    allSvc = 0,
-    allRej = 0;
-  supAll.forEach((r) => {
-    sOf(r.id).forEach((sp) => {
-      const h = hitung(sp);
-      allLolos += h.terangkut;
-      allSvc += h.service;
-      allRej += h.ditolak;
-      if (!h.selesai && h.target > 0) {
-        spkActive.push(sp);
-        sumTarget += h.target;
-        sumAngkut += Math.min(h.target, h.terangkut);
-        sumSisa += h.sisa;
-      }
-    });
+  // Akumulasi seluruh SPK (selesai + berjalan, termasuk banyak SPK per supplier)
+  const spkValid = S.filter((sp) => D.some((r) => r.id === sp.sid));
+  let totalTarget = 0,
+    totalDikirim = 0,
+    totalSisa = 0,
+    totalSvc = 0,
+    totalRej = 0,
+    spkDoneCnt = 0,
+    spkRunCnt = 0;
+  spkValid.forEach((sp) => {
+    const h = hitung(sp);
+    totalTarget += h.target;
+    totalDikirim += h.terangkut;
+    totalSisa += h.sisa;
+    totalSvc += h.service;
+    totalRej += h.ditolak;
+    if (h.selesai) spkDoneCnt++;
+    else spkRunCnt++;
   });
-  const totalQ = allLolos + allSvc + allRej;
-  const pctTarget = sumTarget ? Math.min(100, Math.round((sumAngkut / sumTarget) * 100)) : 0;
-  const pctLolos = totalQ ? Math.round((allLolos / totalQ) * 100) : 0;
-  const pctSvc = totalQ ? Math.round((allSvc / totalQ) * 100) : 0;
-  const pctRej = totalQ ? Math.max(0, 100 - pctLolos - pctSvc) : 0;
-  if ($("spkSumCnt")) $("spkSumCnt").textContent = `${spkActive.length} aktif`;
+  const pctGlobal = totalTarget
+    ? Math.min(100, Math.round((totalDikirim / totalTarget) * 100))
+    : 0;
+  if ($("spkSumCnt")) $("spkSumCnt").textContent = `${spkValid.length} SPK`;
+  if ($("spkSumSub"))
+    $("spkSumSub").textContent = spkValid.length
+      ? `${spkDoneCnt} selesai · ${spkRunCnt} berjalan · seluruh supplier`
+      : "Belum ada data SPK";
   if ($("spkSum")) {
-    $("spkSum").innerHTML =
-      supAll.length && (sumTarget > 0 || totalQ > 0)
-        ? `<div class="spk-sum-grid">
-            <div class="spk-sum-box brand"><span>Terangkut aktif</span><b>${sumAngkut}</b></div>
-            <div class="spk-sum-box"><span>Sisa target</span><b>${sumSisa}</b></div>
-            <div class="spk-sum-box"><span>Rata-rata lolos</span><b>${totalQ ? pctLolos + "%" : "-"}</b></div>
-          </div>
-          ${sumTarget > 0 ? `<div class="prog-box">
-            <div class="prog-head"><span><b>Capaian target aktif</b></span><span>${sumAngkut}/${sumTarget} pcs (${pctTarget}%)</span></div>
-            <div class="prog-track"><div class="prog-fill" style="width:${pctTarget}%"></div></div>
-          </div>` : ""}
-          ${totalQ > 0 ? `<div class="quality-box" style="margin-top:8px">
-            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
-              <span><b>Kualitas total:</b> ${pctLolos}% Lolos (${allLolos} pcs)</span>
-              <span class="muted">${allSvc} service · ${allRej} retur</span>
-            </div>
-            <div class="quality-bar">
-              <div class="q-lolos" style="width:${pctLolos}%"></div>
-              <div class="q-svc" style="width:${pctSvc}%"></div>
-              <div class="q-rej" style="width:${pctRej}%"></div>
-            </div>
-          </div>` : ""}`
-        : `<p class="muted">Belum ada SPK aktif atau catatan pengambilan.</p>`;
+    $("spkSum").innerHTML = spkValid.length
+      ? `<div class="spk-sum-grid">
+          <div class="spk-sum-box brand"><span>Total Barang SPK</span><b>${totalTarget.toLocaleString("id-ID")}</b><small>pcs dari ${spkValid.length} SPK</small></div>
+          <div class="spk-sum-box ok"><span>Sudah Dikirim</span><b>${totalDikirim.toLocaleString("id-ID")}</b><small>${pctGlobal}% terkirim</small></div>
+          <div class="spk-sum-box"><span>Sisa Belum Dikirim</span><b>${totalSisa.toLocaleString("id-ID")}</b><small>pcs tersisa</small></div>
+        </div>
+        <div class="prog-head"><span class="muted">Progres pengiriman keseluruhan</span><b>${pctGlobal}%</b></div>
+        <div class="hero-prog-track"><div class="hero-prog-fill" style="width:${pctGlobal}%"></div></div>
+        <div class="hero-meta-pills">
+          <span class="meta-chip">SPK Selesai: <b>${spkDoneCnt}</b></span>
+          <span class="meta-chip">SPK Berjalan: <b>${spkRunCnt}</b></span>
+          <span class="meta-chip${totalSvc > 0 ? " warn" : ""}">Di Service: <b>${totalSvc} pcs</b></span>
+          <span class="meta-chip${totalRej > 0 ? " bad" : ""}">Ditolak: <b>${totalRej} pcs</b></span>
+        </div>`
+      : `<p class="muted">Belum ada data SPK yang tercatat.</p>`;
+  }
+  if ($("copySpkBtn")) {
+    $("copySpkBtn").onclick = () => {
+      if (!spkValid.length) return toast("Belum ada data SPK untuk disalin.");
+      const lines = [
+        `*Rekap Total Barang SPK* (${fmtDay(todayStr())})`,
+        `• Total barang SPK: ${totalTarget} pcs (${spkValid.length} SPK: ${spkDoneCnt} selesai, ${spkRunCnt} berjalan)`,
+        `• Sudah dikirim: ${totalDikirim} pcs (${pctGlobal}%)`,
+        `• Sisa belum dikirim: ${totalSisa} pcs`,
+        `• Di service: ${totalSvc} pcs | Ditolak: ${totalRej} pcs`,
+        "",
+        "*Rincian per Supplier:*",
+      ];
+      D.filter((r) => sOf(r.id).length > 0).forEach((r) => {
+        const ss = sOf(r.id);
+        const t = ss.reduce((a, s) => a + (s.target || 0), 0);
+        const k = ss.reduce((a, s) => a + hitung(s).terangkut, 0);
+        const sv = ss.reduce((a, s) => a + hitung(s).service, 0);
+        lines.push(
+          `- ${r.nama} (${ss.length} SPK): ${k}/${t} pcs${sv > 0 ? ` · service ${sv}` : ""}`,
+        );
+      });
+      const txt = lines.join("\n");
+      (navigator.clipboard
+        ? navigator.clipboard.writeText(txt)
+        : Promise.reject()
+      ).then(
+        () => toast("Rekap SPK disalin! Siap ditempel ke WA."),
+        () => toast("Gagal menyalin otomatis."),
+      );
+    };
   }
 
   const today = todayStr();
@@ -1534,6 +1582,30 @@ function renderDash() {
   setCnt("kjCnt", jk.length);
   setCnt("svcCnt", svAll.length);
   setCnt("dueCnt", dueAll.length);
+  setCnt("bdDash", ruteHariIni.length || "");
+  const spkAlertCnt = new Set([
+    ...svAll.map((x) => x.r.id),
+    ...dueAll.map((x) => x.r.id),
+  ]).size;
+  setCnt("bdSpk", spkAlertCnt || "");
+}
+
+let missFilter = "";
+function syncRiwayatChips() {
+  const st = $("stF") ? $("stF").value : "";
+  if ($("riwayatStChips")) {
+    $("riwayatStChips").innerHTML =
+      `<button type="button" class="chip${!st ? " on" : ""}" data-rst="">Semua (${D.length})</button>` +
+      STATUS.map(
+        (s) =>
+          `<button type="button" class="chip${st === s ? " on" : ""}" data-rst="${s}">${s} (${D.filter((r) => r.status === s).length})</button>`,
+      ).join("");
+  }
+  if ($("riwayatMissChips")) {
+    $("riwayatMissChips")
+      .querySelectorAll("[data-miss]")
+      .forEach((b) => b.classList.toggle("on", b.dataset.miss === missFilter));
+  }
 }
 
 function filtered() {
@@ -1546,6 +1618,10 @@ function filtered() {
       (!st || r.status === st) &&
       (!tm || ld(r.waktu) >= tm) &&
       (!ts || ld(r.waktu) <= ts) &&
+      (!missFilter ||
+        (missFilter === "hp" && !String(r.hp || "").trim()) ||
+        (missFilter === "loc" && (r.lat == null || r.lng == null)) ||
+        (missFilter === "foto" && !(r.foto && r.foto.length))) &&
       (!q ||
         [r.nama, r.alamat, r.hp, r.status, r.catatan]
           .join(" ")
@@ -1554,6 +1630,7 @@ function filtered() {
   );
 }
 function renderRiwayat() {
+  syncRiwayatChips();
   const rows = filtered(),
     pp = +$("pp").value,
     pages = Math.max(1, Math.ceil(rows.length / pp));
@@ -1654,6 +1731,10 @@ function spkFiltered() {
 
 function renderSpk() {
   const rows = spkFiltered();
+  if ($("spkHeadMeta")) {
+    const totSup = D.filter((r) => r.status === "SPK").length;
+    $("spkHeadMeta").textContent = `${totSup} supplier · ${S.length} SPK`;
+  }
   $("spkList").innerHTML =
     (loaded ? "" : statusBox()) ||
     rows
@@ -1807,11 +1888,21 @@ function renderDetail() {
     return;
   }
   const lepas = kLepas(r.id);
+  const mySpks = sOf(r.id);
+  const myTotT = mySpks.reduce((a, s) => a + (s.target || 0), 0);
+  const myTotK = mySpks.reduce((a, s) => a + hitung(s).terangkut, 0);
+  const myTotS = mySpks.reduce((a, s) => a + hitung(s).sisa, 0);
+  const myTotSvc = mySpks.reduce((a, s) => a + hitung(s).service, 0);
+  const myPct = myTotT ? Math.min(100, Math.round((myTotK / myTotT) * 100)) : 0;
   $("v-detail").innerHTML =
     `<button class="btn-s sm" data-act="back">‹ Kembali</button>
   <div class="card" style="margin-top:10px"><div class="rh"><h2 style="margin:0">${esc(r.nama)}</h2>${badge(r.status)}</div>
     <p>${hpCell(r.hp)}<br>${esc(r.alamat) || "<span class='muted'>Alamat belum diisi</span>"}</p>
     <div class="rl">${mapBtns(r)}</div>
+    ${mySpks.length && myTotT > 0 ? `<div class="prog-box" style="margin-top:10px">
+      <div class="prog-head"><span><b>Total seluruh SPK (${mySpks.length} SPK):</b> ${myTotK}/${myTotT} pcs (${myPct}%)</span><span class="muted">Sisa ${myTotS}${myTotSvc > 0 ? ` · ${myTotSvc} service` : ""}</span></div>
+      <div class="prog-track"><div class="prog-fill${myTotS === 0 ? " done" : ""}" style="width:${myPct}%"></div></div>
+    </div>` : ""}
     <div class="btn-row"><button class="btn-s" data-act="xls" data-id="${esc(r.id)}">Unduh Excel</button><button class="btn-s" data-act="pdf" data-id="${esc(r.id)}">Unduh PDF</button></div></div>
   ${jadwalSection(r)}
   ${spkSection(r)}
@@ -1845,7 +1936,8 @@ function renderDetail() {
 }
 
 // ---------- Halaman satu SPK: kroscek, pengambilan, unduhan ----------
-let spkdId = null;
+let spkdId = null,
+  spkdTab = "all";
 function renderSpkDetail() {
   const sp = S.find((x) => x.id === spkdId),
     r = sp && D.find((x) => x.id === sp.sid);
@@ -1862,25 +1954,37 @@ function renderSpkDetail() {
     no = spkNo(r, sp),
     ks = kOfSpk(sp.id)
       .slice()
-      .sort((a, b) => b.waktu.localeCompare(a.waktu));
+      .sort((a, b) => b.waktu.localeCompare(a.waktu)),
+    na = ambilOf(sp.id).length;
   const keep =
     FK && FK.spk === sp.id && $("k_cat")
       ? { cat: $("k_cat").value, tgl: $("k_tgl") ? $("k_tgl").value : todayStr(), ph: FK.items() }
       : null;
+  const showK = spkdTab === "all" || spkdTab === "kroscek";
+  const showP = spkdTab === "all" || spkdTab === "ambil";
   $("v-spkd").innerHTML =
     `<button class="btn-s sm" data-act="spkback">‹ Kembali ke supplier</button>
   <div class="card" style="margin-top:10px"><div class="rh"><h2 style="margin:0">SPK ke-${no} · ${esc(r.nama)}</h2>${spkBd(sp, h)}</div>
     <div class="muted">${fmtDay(sp.mulai)} - ${fmtDay(sp.selesai)}${sp.jumlah ? " · " + esc(sp.jumlah) : ""}${sp.catatan ? " · " + esc(sp.catatan) : ""}</div>
     ${sgHtml(h)}
     <div class="btn-row"><button class="btn-s" data-act="spkedit" data-id="${esc(sp.id)}">Edit SPK</button><button class="btn-s" data-act="sxls" data-id="${esc(sp.id)}">Unduh Excel</button><button class="btn-s" data-act="spdf" data-id="${esc(sp.id)}">Unduh PDF</button></div></div>
-  <div class="card"><h2>Laporan kroscek baru</h2>
-    <label for="k_tgl">Tanggal kroscek</label><input id="k_tgl" type="date" value="${esc(keep ? keep.tgl : todayStr())}">
-    <label>Foto</label>${photoHtml("k_")}
-    <label for="k_cat">Catatan</label><textarea id="k_cat" rows="3" maxlength="1500"></textarea>
-    <p class="err" id="k_err"></p><button id="k_save" style="width:100%">Simpan laporan</button></div>
-  <h2>Riwayat kroscek (${ks.length})</h2>
-  ${ks.map(kroscekItem).join("") || `<p class="muted">Belum ada laporan kroscek untuk SPK ini.</p>`}
-  <div class="card" style="margin-top:14px"><div class="rh"><h2 style="margin:0">Riwayat pengambilan</h2><button class="sm" data-act="ambilnew" data-id="${esc(sp.id)}">+ Pengambilan</button></div>
+  <div class="spkd-tabs" id="spkdTabs">
+    <button type="button" class="spkd-tab${spkdTab === "all" ? " on" : ""}" data-st="all">Semua</button>
+    <button type="button" class="spkd-tab${spkdTab === "kroscek" ? " on" : ""}" data-st="kroscek">Kroscek (${ks.length})</button>
+    <button type="button" class="spkd-tab${spkdTab === "ambil" ? " on" : ""}" data-st="ambil">Pengambilan (${na})</button>
+  </div>
+  <div id="spkdKSec" class="${showK ? "" : "hidden"}">
+    <div class="card"><h2>Laporan kroscek baru</h2>
+      <label for="k_tgl">Tanggal kroscek</label><input id="k_tgl" type="date" value="${esc(keep ? keep.tgl : todayStr())}">
+      <label>Foto</label>${photoHtml("k_")}
+      <label for="k_cat">Catatan cepat (1 tap)</label>
+      <div class="chips k-quick-chips" id="kQuickChips">${KROSCEK_CHIPS.map((t) => `<button type="button" class="chip" data-kq="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+      <textarea id="k_cat" rows="3" maxlength="1500" placeholder="Tap chip di atas atau tulis progres produksi..."></textarea>
+      <p class="err" id="k_err"></p><button id="k_save" style="width:100%">Simpan laporan</button></div>
+    <h2>Riwayat kroscek (${ks.length})</h2>
+    ${ks.map(kroscekItem).join("") || `<p class="muted">Belum ada laporan kroscek untuk SPK ini.</p>`}
+  </div>
+  <div id="spkdPSec" class="card ${showP ? "" : "hidden"}" style="margin-top:14px"><div class="rh"><h2 style="margin:0">Riwayat pengambilan (${na})</h2><button class="sm" data-act="ambilnew" data-id="${esc(sp.id)}">+ Pengambilan</button></div>
     ${evHtml(sp) || `<p class="muted">Belum ada catatan pengambilan.</p>`}</div>`;
   FK = initPhotos("k_", keep ? keep.ph : [], () => ({
     nama: r.nama,
@@ -1890,6 +1994,30 @@ function renderSpkDetail() {
   FK.sid = r.id;
   FK.spk = sp.id;
   if (keep) $("k_cat").value = keep.cat;
+  if ($("spkdTabs")) {
+    $("spkdTabs").onclick = (e) => {
+      const b = e.target.closest("[data-st]");
+      if (!b) return;
+      spkdTab = b.dataset.st;
+      $("spkdTabs")
+        .querySelectorAll("[data-st]")
+        .forEach((x) => x.classList.toggle("on", x.dataset.st === spkdTab));
+      $("spkdKSec").classList.toggle("hidden", spkdTab === "ambil");
+      $("spkdPSec").classList.toggle("hidden", spkdTab === "kroscek");
+    };
+  }
+  if ($("kQuickChips")) {
+    $("kQuickChips").onclick = (e) => {
+      const b = e.target.closest("[data-kq]");
+      if (!b) return;
+      const ta = $("k_cat");
+      const curVal = ta.value.trim();
+      const phrase = b.dataset.kq;
+      ta.value = curVal ? `${curVal}, ${phrase.toLowerCase()} ` : `${phrase} `;
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    };
+  }
   $("k_save").onclick = () =>
     busy($("k_save"), async () => {
       $("k_err").textContent = "";
@@ -2232,7 +2360,7 @@ function renderMap() {
         ];
         if (latlngs.length >= 2) {
           L.polyline(latlngs, {
-            color: "#14b8a6",
+            color: "#4f46e5",
             weight: 3.5,
             opacity: 0.9,
             dashArray: "8 6",
@@ -2367,8 +2495,29 @@ if ($("mapQ") && $("mapSuggest")) {
   });
 }
 
-// ---------- Navigasi ----------
-function showView(v) {
+// ---------- Navigasi & Peringatan Form Belum Disimpan ----------
+function hasUnsavedDraft(viewName) {
+  if (viewName === "input" && FI && FI.isDirty && FI.isDirty()) return true;
+  if (
+    viewName === "spkd" &&
+    (($("k_cat") && $("k_cat").value.trim().length > 0) || (FK && FK.count() > 0))
+  )
+    return true;
+  return false;
+}
+window.addEventListener("beforeunload", (e) => {
+  if (hasUnsavedDraft(cur)) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+function showView(v, force = false) {
+  if (!force && v !== cur && hasUnsavedDraft(cur)) {
+    if (!confirm("Form masih berisi data/foto yang belum disimpan. Yakin ingin pindah halaman?"))
+      return;
+    if (cur === "spkd") FK = null;
+  }
   cur = v;
   try {
     sessionStorage.setItem("view", v);
@@ -2404,6 +2553,7 @@ document.querySelectorAll(".nav[data-v]").forEach(
       if (b.dataset.v === "riwayat" && cur !== "riwayat") {
         $("stF").value = "";
         $("q").value = "";
+        missFilter = "";
         page = 1;
         renderRiwayat();
       }
@@ -2479,11 +2629,30 @@ if ($("resetFilterBtn"))
   $("resetFilterBtn").onclick = () => {
     $("q").value = "";
     $("stF").value = "";
+    missFilter = "";
     if ($("tglMulai")) $("tglMulai").value = "";
     if ($("tglSelesai")) $("tglSelesai").value = "";
     page = 1;
     renderRiwayat();
   };
+if ($("riwayatStChips")) {
+  $("riwayatStChips").onclick = (e) => {
+    const b = e.target.closest("[data-rst]");
+    if (!b) return;
+    $("stF").value = b.dataset.rst;
+    page = 1;
+    renderRiwayat();
+  };
+}
+if ($("riwayatMissChips")) {
+  $("riwayatMissChips").onclick = (e) => {
+    const b = e.target.closest("[data-miss]");
+    if (!b) return;
+    missFilter = b.dataset.miss;
+    page = 1;
+    renderRiwayat();
+  };
+}
 
 // SPK Search & Sort
 if ($("spkQ")) $("spkQ").oninput = renderSpk;
@@ -2836,6 +3005,7 @@ document.addEventListener("click", async (e) => {
     if (s) {
       detailId = s.sid;
       spkdId = id;
+      spkdTab = "all";
       showView("spkd");
     }
   } else if (a === "spkback") {
@@ -3818,6 +3988,17 @@ function aiKonteks(men, M, real, luas, teks) {
       ).join(", ") +
       ")",
     "Jumlah supplier (klien berstatus SPK): " + sup.length,
+    (() => {
+      const spAll = S.filter((sp) => rows.some((r) => r.id === sp.sid));
+      let tT = 0, tK = 0, tS = 0, tSv = 0, tRj = 0, nDone = 0;
+      spAll.forEach((sp) => {
+        const h = hitung(sp);
+        tT += h.target; tK += h.terangkut; tS += h.sisa; tSv += h.service; tRj += h.ditolak;
+        if (h.selesai) nDone++;
+      });
+      const pct = tT ? Math.min(100, Math.round((tK / tT) * 100)) : 0;
+      return `TOTAL SELURUH SPK: ${spAll.length} SPK (${nDone} selesai, ${spAll.length - nDone} berjalan) | Total barang SPK: ${tT} pcs | Sudah dikirim: ${tK} pcs (${pct}%) | Sisa: ${tS} pcs | Di service: ${tSv} pcs | Ditolak: ${tRj} pcs`;
+    })(),
     "Follow-up BELUM dikunjungi (jatuh tempo/terlambat): " + belumFu.length,
   );
   belumFu
@@ -3940,8 +4121,62 @@ function aiKonteks(men, M, real, luas, teks) {
   const tRank = tSpk || /bermasalah|masalah|peringkat|ranking|terbaik|terburuk|paling|perhatian|macet/.test(q),
     tRute = /rute|kunjung|jalan|prioritas|rencana|urut|hari ini/.test(q),
     tTren = /tren|naik|turun|minggu|bulan|perkembangan|statistik|rekap/.test(q),
-    tProspek = /prospek|hubungi|lama|janji|minggu|bulan|tertarik|ragu|follow|tawar|potensial|siap/.test(q),
-    tPerhatian = tRank || tKros || tRute;
+    tProspek = /prospek|hubungi|lama|janji|minggu|bulan|tertarik|ragu|follow|tawar|potensial|siap|kandidat/.test(q),
+    tPerhatian = tRank || tKros || tRute || /bos|atasan|rekap|laporan|risiko|deadline/.test(q),
+    tDeadline = /risiko|deadline|terlambat|telat|rekap|laporan|bos|atasan|spk/.test(q),
+    tKandidat = /kandidat|spk baru|potensial|rekomendasi|naikkan|siap ambil/.test(q);
+
+  if (tDeadline) {
+    const risks = [];
+    sup.forEach((r) => {
+      sOf(r.id).forEach((sp, idx) => {
+        const h = hitung(sp);
+        if (h.selesai) return;
+        const sisaHari = dayDiff(today, sp.selesai);
+        const ks = kOfSpk(sp.id).slice().sort((a, b) => b.waktu.localeCompare(a.waktu));
+        const lastK = ks.length ? ld(ks[0].waktu) : "belum ada";
+        const rate = sisaHari > 0 ? (h.sisa / sisaHari).toFixed(1) : "lewat deadline";
+        const level =
+          sisaHari < 0
+            ? "TINGGI (terlambat)"
+            : sisaHari <= 7 && h.sisa > 0
+              ? "TINGGI (mepet)"
+              : sisaHari <= 14 && h.target > 0 && h.sisa / h.target >= 0.5
+                ? "SEDANG"
+                : "AMAN";
+        risks.push({
+          sisaHari,
+          txt: `${cd(r)} SPK ke-${idx + 1} [${level}]: ${h.terangkut}/${h.target} pcs (sisa ${h.sisa} pcs, service ${h.service} pcs), deadline ${sp.selesai} (${sisaHari >= 0 ? "sisa " + sisaHari + " hari, perlu " + rate + " pcs/hari" : "terlambat " + -sisaHari + " hari"}), kroscek terakhir ${lastK}`,
+        });
+      });
+    });
+    L.push("", "RISIKO DEADLINE SPK BERJALAN (dihitung aplikasi)");
+    risks
+      .sort((a, b) => a.sisaHari - b.sisaHari)
+      .slice(0, 12)
+      .forEach((x, i) => L.push(`${i + 1}. ${x.txt}`));
+    if (!risks.length) L.push("(tidak ada SPK berjalan)");
+  }
+
+  if (tKandidat) {
+    const cands = rows
+      .filter((r) => r.status === "Siap Ambil" || r.status === "Tertarik")
+      .map((r) => {
+        let score = r.status === "Siap Ambil" ? 50 : 10;
+        if (r.estimasi && r.estimasi !== "-") score += 15;
+        if (r.hp) score += 10;
+        if (r.lat != null && r.lng != null) score += 5;
+        if (/siap|mau|tertarik|selesai|lancar|ambil/i.test(r.catatan || "")) score += 10;
+        if (/tidak bisa|tolak|ribet|tanpa|kurang/i.test(r.catatan || "")) score -= 10;
+        return { r, score };
+      })
+      .sort((a, b) => b.score - a.score);
+    L.push("", "KANDIDAT SPK BARU (Siap Ambil & Tertarik paling potensial)");
+    cands.slice(0, 12).forEach((x, i) =>
+      L.push(`${i + 1}. ${cd(x.r)} (${x.r.status}, ${pendek(x.r.alamat || "-", 25)}, est ${x.r.estimasi || "-"}): ${pendek(x.r.catatan || "(tanpa catatan)", 110)}`),
+    );
+    if (!cands.length) L.push("(belum ada kandidat Siap Ambil / Tertarik)");
+  }
 
   // Deteksi pertanyaan berdasarkan wilayah/alamat (mis. "di Bondo", "Karanggondang", "Tawar")
   const areaStop = new Set(["yang", "dari", "untuk", "dengan", "belum", "sudah", "tidak", "masih", "kalau", "karena", "lewat", "tahu", "daerah", "area", "desa", "klien", "supplier"]);
@@ -4294,7 +4529,7 @@ async function aiKirim(teks) {
   }
 }
 
-const aiBerat = (t) => /rangkum|ringkas|kroscek|kualitas|laporan|rencana|prioritas|bermasalah|analisis|tren|prospek|perhatian|macet/i.test(t);
+const aiBerat = (t) => /rangkum|ringkas|kroscek|kualitas|laporan|rencana|prioritas|bermasalah|analisis|tren|prospek|perhatian|macet|bos|atasan|risiko|deadline|kandidat/i.test(t);
 const AI_PREF = "keliling_ai_pref_v1";
 const aiPref = () => {
   try { return localStorage.getItem(AI_PREF) || ""; } catch (e) { return ""; }
