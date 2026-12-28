@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -328,7 +328,7 @@
   <label for="ab_t">Tanggal</label><input id="ab_t" type="date">
   <p class="hint" id="ab_info"></p>
   <label for="ab_d">Jumlah diambil / dikirim (pcs)</label><input id="ab_d" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
-  <label for="ab_x">Belum lolos / retur (opsional, pcs)</label><input id="ab_x" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+  <label for="ab_x">Catatan perlu perbaikan / belum lolos (opsional, pcs)</label><input id="ab_x" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
   <p class="hint" id="ab_prev"></p>
   <label for="ab_c">Catatan (opsional)</label><textarea id="ab_c" rows="2" maxlength="300" placeholder="Mis. kualitas bagus, atau catatan perbaikan..."></textarea>
   <p class="err" id="ab_err"></p>
@@ -354,6 +354,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

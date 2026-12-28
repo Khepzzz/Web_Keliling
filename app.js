@@ -1715,12 +1715,12 @@ function renderSpk() {
         const qHtml = q
           ? `<div class="quality-box">
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
-      <span><b>Kualitas Pengecekan:</b> ${q.pLolos}% Lolos (${q.totalLolos}/${q.total} pcs)</span>
-      <span class="muted">${q.totalBelum > 0 ? `${q.totalBelum} belum lolos` : "Semua lolos"}</span>
+      <span><b>Kualitas Pengecekan:</b> ${q.pLolos}% Lolos</span>
+      <span class="muted">${q.totalBelum > 0 ? `${q.totalBelum} pcs pernah perlu perbaikan` : "Semua langsung lolos"}</span>
     </div>
     <div class="quality-bar">
-      <div class="q-lolos" style="width:${q.pLolos}%" title="${q.totalLolos} pcs lolos (${q.pLolos}%)"></div>
-      <div class="q-svc" style="width:${q.pBelum}%" title="${q.totalBelum} pcs belum lolos (${q.pBelum}%)"></div>
+      <div class="q-lolos" style="width:${q.pLolos}%" title="Lolos ${q.pLolos}%"></div>
+      <div class="q-svc" style="width:${q.pBelum}%" title="Perlu perbaikan ${q.pBelum}%"></div>
     </div>
   </div>`
           : "";
@@ -1747,7 +1747,7 @@ const kLepas = (sid) =>
 const spkNo = (r, s) => sOf(r.id).findIndex((x) => x.id === s.id) + 1;
 const evTxt = (a) => {
   const b = belumOf(a);
-  return `Diambil ${a.diambil} pcs` + (b > 0 ? ` · belum lolos ${b} pcs` : "");
+  return `Diambil ${a.diambil} pcs` + (b > 0 ? ` · catatan perbaikan ${b} pcs` : "");
 };
 
 const kroscekItem = (k) => {
@@ -3400,7 +3400,7 @@ function abPreview() {
   const tot = d + x;
   const pct = Math.round((d / tot) * 100);
   $("ab_prev").textContent =
-    `Total dicek: ${tot} pcs · Lolos: ${d} pcs (${pct}%)${x > 0 ? ` · Belum lolos: ${x} pcs` : ""}`;
+    `Diambil: ${d} pcs (masuk progres SPK) · Tingkat lolos: ${pct}%${x > 0 ? ` · Catatan perbaikan: ${x} pcs (tidak menambah total SPK)` : ""}`;
 }
 function openAmbil(spId) {
   const sp = S.find((x) => x.id === spId);
@@ -3746,7 +3746,7 @@ function aiKonteks(men, M, real, luas, teks) {
       const pct = tT ? Math.min(100, Math.round((tK / tT) * 100)) : 0;
       const totC = tK + tB;
       const pLolos = totC ? Math.round((tK / totC) * 100) : 0;
-      return `TOTAL SELURUH SPK: ${spAll.length} SPK (${nDone} selesai, ${spAll.length - nDone} berjalan) | Total barang SPK: ${tT} pcs | Sudah dikirim: ${tK} pcs (${pct}%) | Sisa: ${tS} pcs` + (totC ? ` | Rata-rata lolos: ${pLolos}% (${tB} belum lolos)` : "");
+      return `TOTAL SELURUH SPK: ${spAll.length} SPK (${nDone} selesai, ${spAll.length - nDone} berjalan) | Total barang SPK: ${tT} pcs | Sudah dikirim: ${tK} pcs (${pct}%) | Sisa: ${tS} pcs` + (totC ? ` | Rata-rata lolos pengecekan: ${pLolos}%` : "");
     })(),
     "Follow-up BELUM dikunjungi (jatuh tempo/terlambat): " + belumFu.length,
   );
@@ -3833,15 +3833,10 @@ function aiKonteks(men, M, real, luas, teks) {
             ": " +
             (i ? i.txt : "data SPK belum diisi") +
             (qk
-              ? "; lolos " +
+              ? "; kualitas lolos " +
                 qk.pLolos +
-                "% (" +
-                qk.totalLolos +
-                "/" +
-                qk.total +
-                " pcs, belum lolos " +
-                qk.totalBelum +
-                " pcs)"
+                "%" +
+                (qk.totalBelum > 0 ? " (" + qk.totalBelum + "x perbaikan)" : "")
               : ""),
         );
       });
@@ -3985,7 +3980,7 @@ function aiKonteks(men, M, real, luas, teks) {
       .sort((a, b) => a.qk.pLolos - b.qk.pLolos);
     L.push("", "PERINGKAT KUALITAS SUPPLIER (dari lolos terendah)");
     rk.slice(0, 15).forEach((x, i) =>
-      L.push(`${i + 1}. ${cd(x.r)}: lolos ${x.qk.pLolos}% (${x.qk.totalLolos}/${x.qk.total} pcs, belum lolos ${x.qk.totalBelum} pcs)`),
+      L.push(`${i + 1}. ${cd(x.r)}: lolos ${x.qk.pLolos}%${x.qk.totalBelum > 0 ? ` (${x.qk.totalBelum} pcs pernah perlu perbaikan)` : " (semua langsung lolos)"}`),
     );
     if (!rk.length) L.push("(belum ada data pengambilan)");
   }
@@ -4063,7 +4058,7 @@ function aiKonteks(men, M, real, luas, teks) {
       const qk = kualitasSupplier(r.id);
       if (qk)
         L.push(
-          `Kualitas: ${qk.pLolos}% lolos (${qk.totalLolos}/${qk.total} pcs, belum lolos ${qk.totalBelum} pcs)`,
+          `Kualitas pengecekan: ${qk.pLolos}% lolos${qk.totalBelum > 0 ? ` (${qk.totalBelum} pcs pernah perlu perbaikan)` : " (semua langsung lolos)"}`,
         );
       const j = jadwalK(r);
       if (j) L.push("Jadwal kroscek: " + jadwalTxt(j));
