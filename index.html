@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -256,16 +256,39 @@
   <div class="btn-row"><button class="btn-s" id="spCancel">Batal</button><button id="spSave">Simpan SPK</button></div>
 </dialog>
 
-<dialog id="ambilModal"><h2 style="margin-top:0">Catat pengambilan</h2>
-  <label>Tanggal</label><input id="ab_t" type="date">
-  <label>Jenis</label><select id="ab_j"><option>Cek awal</option><option>Cek ulang</option></select>
+<dialog id="ambilModal"><h2 style="margin-top:0" id="ambilTitle">Catat pengambilan</h2>
+  <label for="ab_t">Tanggal</label><input id="ab_t" type="date">
+  <div id="ab_wJ"><label for="ab_j">Jenis pengambilan</label><select id="ab_j">
+    <option value="Cek awal">Barang baru (Cek awal)</option>
+    <option value="Cek ulang">Cek ulang barang service</option>
+    <option value="Gabungan">Gabungan (Barang baru + Cek ulang service)</option>
+  </select></div>
   <p class="hint" id="ab_info"></p>
-  <div id="ab_wS"><label>Siap (pcs yang dibilang siap oleh supplier)</label><input id="ab_s" type="number" inputmode="numeric" min="0" step="1"></div>
-  <label>Diambil (pcs)</label><input id="ab_d" type="number" inputmode="numeric" min="0" step="1">
-  <div id="ab_wX"><label>Ditolak (pcs)</label><input id="ab_x" type="number" inputmode="numeric" min="0" step="1"></div>
-  <label>Catatan (opsional)</label><textarea id="ab_c" rows="2" maxlength="300"></textarea>
+  <div id="ab_secU" class="sub-blk hidden">
+    <h4 id="ab_uTitle">Barang service (Cek ulang)</h4>
+    <p class="hint" id="ab_uInfo"></p>
+    <label for="ab_ud">Lolos / Diambil (pcs)</label><input id="ab_ud" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+    <label for="ab_ux">Ditolak permanen / Retur (pcs)</label><input id="ab_ux" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+    <p class="hint" id="ab_uPrev"></p>
+  </div>
+  <div id="ab_secA" class="sub-blk">
+    <h4 id="ab_aTitle">Barang baru (Cek awal)</h4>
+    <label for="ab_s">Siap dicek dari supplier (pcs)</label><input id="ab_s" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+    <label for="ab_d">Lolos / Diambil (pcs)</label><input id="ab_d" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+    <label for="ab_ax">Ditolak permanen (opsional, pcs)</label><input id="ab_ax" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+    <p class="hint" id="ab_aPrev"></p>
+  </div>
+  <label for="ab_c">Catatan (opsional)</label><textarea id="ab_c" rows="2" maxlength="300"></textarea>
   <p class="err" id="ab_err"></p>
   <div class="btn-row"><button class="btn-s" id="abCancel">Batal</button><button id="abSave">Simpan</button></div>
+</dialog>
+
+<dialog id="kroscekModal"><h2 style="margin-top:0">Edit laporan kroscek</h2>
+  <label for="ke_t">Tanggal kroscek</label><input id="ke_t" type="date">
+  <label>Foto</label><div id="ke_ph"></div>
+  <label for="ke_c">Catatan</label><textarea id="ke_c" rows="3" maxlength="1500"></textarea>
+  <p class="err" id="ke_err"></p>
+  <div class="btn-row"><button class="btn-s" id="keCancel">Batal</button><button id="keSave">Simpan perubahan</button></div>
 </dialog>
 
 <dialog id="modal"><h2 style="margin-top:0">Edit data</h2><div id="mBody"></div>
@@ -279,6 +302,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

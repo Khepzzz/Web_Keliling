@@ -167,8 +167,13 @@ async function drainOfflineQueue() {
       const res = await api(p);
       count++;
       if (item.tempId && res.rec) {
-        const idx = D.findIndex((x) => x.id === item.tempId);
-        if (idx >= 0) D[idx] = res.rec;
+        if (item.kind === "kroscek") {
+          const idx = K.findIndex((x) => x.id === item.tempId);
+          if (idx >= 0) K[idx] = res.rec;
+        } else {
+          const idx = D.findIndex((x) => x.id === item.tempId);
+          if (idx >= 0) D[idx] = res.rec;
+        }
       }
     } catch (err) {
       remaining.push(item);
@@ -359,9 +364,14 @@ async function muat(silent = false) {
         (x) =>
           String(x.id).startsWith("draft_") &&
           q0.some((i) => i.tempId === x.id),
+      ),
+      kDrafts = K.filter(
+        (x) =>
+          String(x.id).startsWith("draft_k_") &&
+          q0.some((i) => i.tempId === x.id),
       );
     D = [...drafts, ...r.data];
-    K = r.kroscek;
+    K = [...kDrafts, ...r.kroscek];
     S = r.spk || [];
     A = r.ambil || [];
     loaded = true;
@@ -761,6 +771,10 @@ document.addEventListener("click", (e) => {
 
 async function bagikan(text, ids) {
   const pakai = ids.slice(0, 10);
+  if (ids.length > 10)
+    toast(
+      `Maksimal 10 foto dapat dilampirkan otomatis. ${ids.length - 10} foto sisanya tidak ikut.`,
+    );
   if (pakai.length && navigator.canShare) {
     // Tap pertama: siapkan foto. Tap kedua: menu bagikan (izin ketukan masih segar).
     if (!pakai.every((id) => bigMem.has(id))) {
@@ -1020,6 +1034,7 @@ async function promote(r) {
   renderAll();
   try {
     await api({ action: "update", ...payload(r) });
+    saveToLocalCache();
     toast("Status diperbarui");
   } catch (e) {
     Object.assign(r, old);
@@ -1036,6 +1051,7 @@ async function setFuDone(r, done) {
   try {
     const res = await api({ action: "fuDone", id: r.id, done });
     r.fuDone = res.fuDone;
+    saveToLocalCache();
     renderAll();
     toast(done ? "Ditandai sudah dikunjungi" : "Tanda dikunjungi dibatalkan");
   } catch (e) {
@@ -1057,7 +1073,7 @@ function hitung(sp) {
   const terangkut = L.reduce((n, a) => n + a.diambil, 0),
     ditolak = L.reduce((n, a) => n + a.ditolak, 0);
   const service =
-    awal.reduce((n, a) => n + a.siap - a.diambil, 0) -
+    awal.reduce((n, a) => n + (a.siap - a.diambil - a.ditolak), 0) -
     ulang.reduce((n, a) => n + a.diambil + a.ditolak, 0);
   return {
     target,
@@ -1078,8 +1094,8 @@ function umurService(sid) {
         .slice()
         .sort((a, b) => a.tgl.localeCompare(b.tgl)),
       q = [];
-    L.filter((a) => a.jenis === "Cek awal" && a.siap - a.diambil > 0).forEach(
-      (a) => q.push({ t: a.tgl, n: a.siap - a.diambil }),
+    L.filter((a) => a.jenis === "Cek awal" && a.siap - a.diambil - a.ditolak > 0).forEach(
+      (a) => q.push({ t: a.tgl, n: a.siap - a.diambil - a.ditolak }),
     );
     let o = L.filter((a) => a.jenis === "Cek ulang").reduce(
       (n, a) => n + a.diambil + a.ditolak,
@@ -1133,9 +1149,12 @@ function jadwalK(r) {
       .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)),
     t = todayStr();
   const mon = addDays(t, -((dow(t) + 6) % 7)),
-    minggu = K.filter((k) => k.sid === r.id && ld(k.waktu) >= mon).length;
+    kWeek = K.filter(
+      (k) => k.sid === r.id && (!k.spk || k.spk === sp.id) && ld(k.waktu) >= mon,
+    ),
+    minggu = new Set(kWeek.map((k) => ld(k.waktu))).size;
   const hariIni = hari.includes(dow(t)),
-    sudah = K.some((k) => k.sid === r.id && ld(k.waktu) === t);
+    sudah = kWeek.some((k) => ld(k.waktu) === t);
   let next = "";
   for (let i = 1; i <= 7 && !next && hari.length; i++) {
     const c = addDays(t, i);
@@ -1185,7 +1204,7 @@ const card = (r) => `<div class="rec" style="--c:${COL[r.status]}">
     ${FU_ST.includes(r.status) && r.fu && !r.fuDone ? `<button class="sm" data-act="fudone" data-id="${esc(r.id)}">Sudah dikunjungi</button>` : ""}
     ${r.fuDone ? `<button class="btn-s sm" data-act="fuundo" data-id="${esc(r.id)}">Batalkan dikunjungi</button>` : ""}
     ${NEXT[r.status] ? `<button class="sm" data-act="promote" data-id="${esc(r.id)}">${NEXT_LABEL[r.status]}</button>` : ""}
-    ${r.status === "SPK" ? `<button class="sm" data-act="detail" data-id="${esc(r.id)}">Buka halaman supplier</button>` : ""}
+    ${r.status === "SPK" ? `<button class="sm" data-act="detail" data-id="${esc(r.id)}">Buka halaman supplier</button>` : sOf(r.id).length || kOf(r.id).length ? `<button class="btn-s sm" data-act="detail" data-id="${esc(r.id)}">Riwayat SPK (${sOf(r.id).length})</button>` : ""}
     <button class="btn-s sm" data-act="edit" data-id="${esc(r.id)}">Edit</button>
     <button class="btn-d sm" data-act="del" data-id="${esc(r.id)}">Hapus</button>
   </div></div>`;
@@ -1400,15 +1419,15 @@ function renderDash() {
         .join("")
     : `<p class="muted">Tidak ada kroscek yang harus dilakukan hari ini.</p>`;
 
-  const sv = D.filter((r) => r.status === "SPK")
+  const svAll = D.filter((r) => r.status === "SPK")
     .map((r) => ({
       r,
       n: sOf(r.id).reduce((a, s) => a + hitung(s).service, 0),
       t: umurService(r.id),
     }))
     .filter((x) => x.n > 0)
-    .sort((a, b) => (a.t || "").localeCompare(b.t || ""))
-    .slice(0, 6);
+    .sort((a, b) => (a.t || "").localeCompare(b.t || ""));
+  const sv = svAll.slice(0, 6);
   $("svcList").innerHTML = sv.length
     ? sv
         .map(
@@ -1418,11 +1437,11 @@ function renderDash() {
         .join("")
     : `<p class="muted">Tidak ada barang yang menunggu cek ulang.</p>`;
 
-  const due = D.filter((r) => r.status === "SPK")
+  const dueAll = D.filter((r) => r.status === "SPK")
     .map((r) => ({ r, i: spkInfo(r.id) }))
     .filter((x) => x.i && !x.i.done && x.i.d <= 14)
-    .sort((a, b) => a.i.d - b.i.d)
-    .slice(0, 6);
+    .sort((a, b) => a.i.d - b.i.d);
+  const due = dueAll.slice(0, 6);
   $("spkDue").innerHTML = due.length
     ? due
         .map(
@@ -1447,8 +1466,8 @@ function renderDash() {
     D.filter((r) => r.fu && !r.fuDone && FU_ST.includes(r.status)).length,
   );
   setCnt("kjCnt", jk.length);
-  setCnt("svcCnt", sv.length);
-  setCnt("dueCnt", due.length);
+  setCnt("svcCnt", svAll.length);
+  setCnt("dueCnt", dueAll.length);
 }
 
 function filtered() {
@@ -1490,8 +1509,11 @@ function renderRiwayat() {
 function spkInfo(id) {
   const L = sOf(id);
   if (!L.length) return null;
-  const s = L.reduce((a, b) => (b.selesai > a.selesai ? b : a)),
-    n = L.indexOf(s) + 1,
+  const active = L.filter((x) => !hitung(x).selesai);
+  const s = active.length
+    ? active.reduce((a, b) => (b.selesai < a.selesai ? b : a))
+    : L.reduce((a, b) => (b.selesai > a.selesai ? b : a));
+  const n = L.indexOf(s) + 1,
     d = dayDiff(todayStr(), s.selesai),
     h = hitung(s);
   const base =
@@ -1614,15 +1636,23 @@ const kLepas = (sid) =>
     (k) => k.sid === sid && !S.some((s) => s.id === k.spk && s.sid === sid),
   ); // laporan lama tanpa SPK
 const spkNo = (r, s) => sOf(r.id).findIndex((x) => x.id === s.id) + 1;
-const evTxt = (a) =>
-  a.jenis === "Cek awal"
-    ? `siap ${a.siap}, diambil ${a.diambil}`
-    : `diambil ${a.diambil}, ditolak ${a.ditolak}`;
+const evTxt = (a) => {
+  if (a.jenis === "Cek awal") {
+    const svc = Math.max(0, a.siap - a.diambil - a.ditolak);
+    return (
+      `siap ${a.siap}, diambil ${a.diambil}` +
+      (a.ditolak > 0 ? `, ditolak ${a.ditolak}` : "") +
+      (svc > 0 ? `, service ${svc}` : "")
+    );
+  }
+  return `diambil ${a.diambil}, ditolak ${a.ditolak}`;
+};
 
-const kroscekItem = (
-  k,
-) => `<div class="rec" style="--c:${COL.SPK}"> <div class="rh" style="flex-wrap:wrap"><b>${fmtTime(k.waktu)}</b><span class="acts" style="margin:0"><button class="btn-s sm" data-act="sharek" data-id="${esc(k.id)}">Bagikan ke WA</button>${k.foto.length ? `<button class="btn-s sm" data-act="kfoto" data-id="${esc(k.id)}">Unduh semua foto (${k.foto.length})</button>` : ""}<button class="btn-d sm" data-act="delk" data-id="${esc(k.id)}">Hapus</button></span></div>
-  ${k.catatan ? `<div class="note">${esc(k.catatan)}</div>` : ""}${thumbs(k.foto, true)}</div>`;
+const kroscekItem = (k) => {
+  const isDraft = String(k.id).startsWith("draft_k_");
+  return `<div class="rec" style="--c:${COL.SPK}"> <div class="rh" style="flex-wrap:wrap"><b>${fmtDay(k.waktu)}${isDraft ? ' <span class="badge" style="--c:#c98400">Menunggu sinyal</span>' : ""}</b><span class="acts" style="margin:0">${isDraft ? "" : `<button class="btn-s sm" data-act="sharek" data-id="${esc(k.id)}">Bagikan ke WA</button>${k.foto.length ? `<button class="btn-s sm" data-act="kfoto" data-id="${esc(k.id)}">Unduh semua foto (${k.foto.length})</button>` : ""}<button class="btn-s sm" data-act="editk" data-id="${esc(k.id)}">Edit</button><button class="btn-d sm" data-act="delk" data-id="${esc(k.id)}">Hapus</button>`}</span></div>
+  ${k.catatan ? `<div class="note">${esc(k.catatan)}</div>` : ""}${thumbs(k.foto, !isDraft)}</div>`;
+};
 
 const evHtml = (s) =>
   ambilOf(s.id)
@@ -1630,7 +1660,7 @@ const evHtml = (s) =>
     .sort((a, b) => b.tgl.localeCompare(a.tgl))
     .map(
       (a) =>
-        `<div class="ev"><span>${fmtDay(a.tgl)} · <b>${a.jenis}</b> · ${evTxt(a)}${a.catatan ? `<br><span class="muted">${esc(a.catatan)}</span>` : ""}</span><button class="btn-d sm" data-act="ambildel" data-id="${esc(a.id)}">Hapus</button></div>`,
+        `<div class="ev"><span>${fmtDay(a.tgl)} · <b>${a.jenis}</b> · ${evTxt(a)}${a.catatan ? `<br><span class="muted">${esc(a.catatan)}</span>` : ""}</span><span class="ev-acts"><button class="btn-s sm" data-act="ambiledit" data-id="${esc(a.id)}">Edit</button><button class="btn-d sm" data-act="ambildel" data-id="${esc(a.id)}">Hapus</button></span></div>`,
     )
     .join("");
 
@@ -1724,6 +1754,7 @@ function renderDetail() {
           r.kHari = res.kHari;
           r.kNext = "";
           kjEdit = null;
+          saveToLocalCache();
           renderAll();
           toast(res.kHari ? "Jadwal tersimpan" : "Jadwal dihapus");
         } catch (e) {
@@ -1753,7 +1784,7 @@ function renderSpkDetail() {
       .sort((a, b) => b.waktu.localeCompare(a.waktu));
   const keep =
     FK && FK.spk === sp.id && $("k_cat")
-      ? { cat: $("k_cat").value, ph: FK.items() }
+      ? { cat: $("k_cat").value, tgl: $("k_tgl") ? $("k_tgl").value : todayStr(), ph: FK.items() }
       : null;
   $("v-spkd").innerHTML =
     `<button class="btn-s sm" data-act="spkback">‹ Kembali ke supplier</button>
@@ -1761,7 +1792,10 @@ function renderSpkDetail() {
     <div class="muted">${fmtDay(sp.mulai)} - ${fmtDay(sp.selesai)}${sp.jumlah ? " · " + esc(sp.jumlah) : ""}${sp.catatan ? " · " + esc(sp.catatan) : ""}</div>
     ${sgHtml(h)}
     <div class="btn-row"><button class="btn-s" data-act="spkedit" data-id="${esc(sp.id)}">Edit SPK</button><button class="btn-s" data-act="sxls" data-id="${esc(sp.id)}">Unduh Excel</button><button class="btn-s" data-act="spdf" data-id="${esc(sp.id)}">Unduh PDF</button></div></div>
-  <div class="card"><h2>Laporan kroscek baru</h2>${photoHtml("k_")}<label>Catatan</label><textarea id="k_cat" rows="3" maxlength="1500"></textarea>
+  <div class="card"><h2>Laporan kroscek baru</h2>
+    <label for="k_tgl">Tanggal kroscek</label><input id="k_tgl" type="date" value="${esc(keep ? keep.tgl : todayStr())}">
+    <label>Foto</label>${photoHtml("k_")}
+    <label for="k_cat">Catatan</label><textarea id="k_cat" rows="3" maxlength="1500"></textarea>
     <p class="err" id="k_err"></p><button id="k_save" style="width:100%">Simpan laporan</button></div>
   <h2>Riwayat kroscek (${ks.length})</h2>
   ${ks.map(kroscekItem).join("") || `<p class="muted">Belum ada laporan kroscek untuk SPK ini.</p>`}
@@ -1780,20 +1814,76 @@ function renderSpkDetail() {
       $("k_err").textContent = "";
       try {
         const cat = $("k_cat").value.trim();
+        const tgl = $("k_tgl") ? $("k_tgl").value : todayStr();
         if (!FK.count() && !cat)
           throw new Error("Isi catatan atau tambahkan foto.");
-        const foto = await FK.upload();
-        const res = await api({
-          action: "kroscekSave",
-          sid: r.id,
-          spk: sp.id,
-          catatan: cat,
-          foto,
-        });
-        FK = null;
-        K.unshift(res.rec);
-        renderAll();
-        toast("Laporan tersimpan");
+        let foto = [],
+          fotoBaru = [];
+        try {
+          foto = await FK.upload();
+        } catch (e) {
+          if (
+            navigator.onLine &&
+            !/fetch|network|offline|failed/i.test(e.message)
+          )
+            throw e;
+          const it = FK.items();
+          foto = it.filter((f) => f.id).map((f) => f.id);
+          fotoBaru = it.filter((f) => !f.id && f.data).map((f) => f.data);
+        }
+        try {
+          if (fotoBaru.length) throw new Error("network: foto belum terunggah");
+          const res = await api({
+            action: "kroscekSave",
+            sid: r.id,
+            spk: sp.id,
+            tgl,
+            catatan: cat,
+            foto,
+          });
+          FK = null;
+          K.unshift(res.rec);
+          saveToLocalCache();
+          renderAll();
+          toast("Laporan tersimpan");
+        } catch (netErr) {
+          if (
+            !navigator.onLine ||
+            /fetch|network|offline|failed/i.test(netErr.message)
+          ) {
+            const tempId = "draft_k_" + Date.now().toString(36);
+            const localRec = {
+              id: tempId,
+              sid: r.id,
+              spk: sp.id,
+              waktu: tgl ? tgl + "T12:00:00.000Z" : new Date().toISOString(),
+              catatan: cat,
+              foto,
+            };
+            FK = null;
+            K.unshift(localRec);
+            saveToLocalCache();
+            addToOfflineQueue({
+              kind: "kroscek",
+              payload: {
+                action: "kroscekSave",
+                sid: r.id,
+                spk: sp.id,
+                tgl,
+                catatan: cat,
+                foto,
+                fotoBaru,
+              },
+              tempId,
+            });
+            renderAll();
+            toast(
+              "Sinyal tidak ada: Laporan kroscek tersimpan lokal & otomatis terkirim saat online",
+            );
+          } else {
+            throw netErr;
+          }
+        }
       } catch (e) {
         $("k_err").textContent = e.message;
       }
@@ -1903,10 +1993,9 @@ function renderMap() {
   layer.clearLayers();
   pts.forEach((r) => {
     const fotoId = r.foto && r.foto.length ? r.foto[0] : null;
-    const thumbUrl = fotoId ? thumb(fotoId, 400) : "";
     const popupHtml = `
       <div class="map-card-thumb">
-        ${fotoId ? `<img src="${thumbUrl}" alt="Foto ${esc(r.nama)}" onerror="this.onerror=null;this.src='${PIXEL}';this.parentElement.style.display='none';">` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:0.8rem"><svg class="ico" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Belum ada foto rumah</div>`}
+        ${fotoId ? fimg(fotoId) : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:0.8rem"><svg class="ico" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Belum ada foto rumah</div>`}
         <span class="badge map-card-badge" style="--c:${COL[r.status] || "#0d9488"}">${esc(r.status)}</span>
       </div>
       <div class="map-card-body">
@@ -2109,10 +2198,6 @@ if ($("spkSort")) $("spkSort").onchange = renderSpk;
 
 // ===== SYNC TIMESTAMP =====
 let lastSyncTime = null;
-function updateSyncTimestamp() {
-  lastSyncTime = Date.now();
-  updateSyncBadgeTime();
-}
 function updateSyncBadgeTime() {
   const badge = $("syncBadge");
   if (!badge || !lastSyncTime) return;
@@ -2270,6 +2355,7 @@ document.addEventListener("click", async (e) => {
         r.kHari = res.kHari;
         r.kNext = "";
         kjEdit = null;
+        saveToLocalCache();
         renderAll();
         toast("Jadwal dihapus");
       } catch (err) {
@@ -2293,6 +2379,7 @@ document.addEventListener("click", async (e) => {
     renderAll();
     try {
       await api({ action: "spkDelete", id });
+      saveToLocalCache();
       toast("SPK dihapus");
     } catch (err) {
       S.splice(i, 0, s);
@@ -2300,6 +2387,7 @@ document.addEventListener("click", async (e) => {
       toast("Gagal menghapus: " + err.message);
     }
   } else if (a === "ambilnew") openAmbil(id);
+  else if (a === "ambiledit") openAmbilEdit(id);
   else if (a === "ambildel") {
     const x = A.find((z) => z.id === id),
       sp = x && S.find((s) => s.id === x.spk);
@@ -2318,6 +2406,7 @@ document.addEventListener("click", async (e) => {
     renderAll();
     try {
       await api({ action: "ambilDelete", id });
+      saveToLocalCache();
       toast("Catatan dihapus");
     } catch (err) {
       A.splice(i, 0, x);
@@ -2345,6 +2434,7 @@ document.addEventListener("click", async (e) => {
     renderAll();
     try {
       await api({ action: "delete", id });
+      saveToLocalCache();
       toast("Data dihapus");
     } catch (err) {
       D.splice(i, 0, r);
@@ -2354,6 +2444,9 @@ document.addEventListener("click", async (e) => {
       renderAll();
       toast("Gagal menghapus: " + err.message);
     }
+  } else if (a === "editk") {
+    const k = K.find((x) => x.id === id);
+    if (k) openKroscekEdit(k);
   } else if (a === "delk") {
     if (!confirm("Hapus laporan kroscek ini?")) return;
     const k = K.find((x) => x.id === id),
@@ -2362,6 +2455,7 @@ document.addEventListener("click", async (e) => {
     renderAll();
     try {
       await api({ action: "kroscekDelete", id });
+      saveToLocalCache();
       toast("Laporan dihapus");
     } catch (err) {
       K.splice(i, 0, k);
@@ -2379,9 +2473,13 @@ document.addEventListener("click", async (e) => {
     const k = K.find((x) => x.id === id),
       s = k && D.find((x) => x.id === k.sid);
     if (!k || !s) return;
+    const dObj = new Date(k.waktu);
+    const tglOnly = isNaN(dObj)
+      ? String(k.waktu || "")
+      : dObj.toLocaleDateString("id-ID", { dateStyle: "medium" });
     busy(b, () =>
       bagikan(
-        `Laporan kroscek ${s.nama}\n${new Date(k.waktu).toLocaleString("id-ID")}${k.catatan ? "\n" + k.catatan : ""}${mapUrl(s) ? "\n" + mapUrl(s) : ""}`,
+        `Laporan kroscek ${s.nama}\n${tglOnly}${k.catatan ? "\n" + k.catatan : ""}${mapUrl(s) ? "\n" + mapUrl(s) : ""}`,
         k.foto,
       ),
     );
@@ -2697,7 +2795,7 @@ async function exportSupplierPdf(r, only) {
             a.jenis,
             a.jenis === "Cek awal" ? a.siap : "-",
             a.diambil,
-            a.jenis === "Cek ulang" ? a.ditolak : "-",
+            a.ditolak || (a.jenis === "Cek ulang" ? 0 : "-"),
             cl(a.catatan),
           ]),
         ),
@@ -2734,22 +2832,41 @@ async function exportSupplierPdf(r, only) {
       let col = 0,
         rh = 0;
       for (const id of k.foto) {
-        const { data } = await api({ action: "foto", id }),
-          p = doc.getImageProperties(data),
-          s = Math.min(85 / p.width, 85 / p.height),
-          w = p.width * s,
-          h = p.height * s;
-        if (col === 0 && y + 85 > 285) {
-          doc.addPage();
-          y = 16;
+        try {
+          const data = await besar(id),
+            p = doc.getImageProperties(data),
+            s = Math.min(85 / p.width, 85 / p.height),
+            w = p.width * s,
+            h = p.height * s,
+            fmt = /^data:image\/png/i.test(data) ? "PNG" : "JPEG";
+          if (col === 0 && y + 85 > 285) {
+            doc.addPage();
+            y = 16;
+          }
+          doc.addImage(data, fmt, M + col * 92, y, w, h);
+          rh = Math.max(rh, h);
+          if (col === 1) {
+            y += rh + 4;
+            rh = 0;
+            col = 0;
+          } else col = 1;
+        } catch (imgErr) {
+          if (col === 1) {
+            y += rh + 4;
+            rh = 0;
+            col = 0;
+          }
+          if (y > 275) {
+            doc.addPage();
+            y = 16;
+          }
+          doc.setFontSize(8);
+          doc.setTextColor(150, 150, 150);
+          doc.text("[Foto tidak dapat dimuat]", M, y);
+          doc.setTextColor(0, 0, 0);
+          doc.setFontSize(10);
+          y += 5;
         }
-        doc.addImage(data, "JPEG", M + col * 92, y, w, h);
-        rh = Math.max(rh, h);
-        if (col === 1) {
-          y += rh + 4;
-          rh = 0;
-          col = 0;
-        } else col = 1;
       }
       if (col === 1) y += rh + 4;
     }
@@ -2819,6 +2936,7 @@ $("spSave").onclick = () =>
       const i = S.findIndex((x) => x.id === res.rec.id);
       if (i >= 0) S[i] = res.rec;
       else S.push(res.rec);
+      saveToLocalCache();
       $("spkModal").close();
       renderAll();
       toast("SPK tersimpan");
@@ -2838,80 +2956,350 @@ $("spSave").onclick = () =>
     }
   });
 
-// ---------- Modal pengambilan ----------
+// ---------- Modal pengambilan (3 mode + edit) ----------
 let ambCtx = null;
+function abPreview() {
+  if (!ambCtx) return;
+  const h = hitung(ambCtx.sp);
+  const mode = ambCtx.edit ? ambCtx.edit.jenis : $("ab_j").value;
+  const n = (id) => {
+    const v = $(id).value.trim();
+    if (v === "") return 0;
+    const x = Number(v);
+    return Number.isInteger(x) && x >= 0 ? x : NaN;
+  };
+  if (mode === "Cek ulang" || mode === "Gabungan") {
+    const avail = ambCtx.edit
+      ? h.service + ambCtx.edit.diambil + ambCtx.edit.ditolak
+      : h.service;
+    const ud = n("ab_ud"),
+      ux = n("ab_ux");
+    $("ab_uInfo").textContent = `Barang di service tersedia: ${avail} pcs`;
+    if (isNaN(ud) || isNaN(ux)) {
+      $("ab_uPrev").textContent = "";
+    } else if (ud + ux > avail) {
+      $("ab_uPrev").textContent = `Melebihi sisa service (${avail} pcs)!`;
+    } else {
+      const rem = avail - (ud + ux);
+      $("ab_uPrev").textContent =
+        rem > 0
+          ? `Masih lanjut di service: ${rem} pcs`
+          : ud + ux > 0
+            ? "Semua barang service selesai dicek."
+            : "";
+    }
+  }
+  if (mode === "Cek awal" || mode === "Gabungan") {
+    const s = n("ab_s"),
+      d = n("ab_d"),
+      x = n("ab_ax");
+    if (isNaN(s) || isNaN(d) || isNaN(x) || s === 0) {
+      $("ab_aPrev").textContent = "";
+    } else if (d + x > s) {
+      $("ab_aPrev").textContent =
+        "Diambil + Ditolak tidak boleh melebihi Siap!";
+    } else {
+      const masuk = s - d - x;
+      $("ab_aPrev").textContent =
+        masuk > 0
+          ? `Masuk service (menunggu cek ulang): ${masuk} pcs`
+          : "Semua barang baru langsung lolos/selesai.";
+    }
+  }
+}
 function abSync() {
-  const u = $("ab_j").value === "Cek ulang",
-    h = hitung(ambCtx.sp);
-  $("ab_wS").classList.toggle("hidden", u);
-  $("ab_wX").classList.toggle("hidden", !u);
-  $("ab_info").textContent = u
-    ? `Sisa di service: ${h.service} pcs`
-    : h.target
-      ? `Sisa target: ${h.sisa} pcs`
-      : "";
+  if (!ambCtx) return;
+  const h = hitung(ambCtx.sp);
+  const mode = ambCtx.edit ? ambCtx.edit.jenis : $("ab_j").value;
+  const showU = mode === "Cek ulang" || mode === "Gabungan";
+  const showA = mode === "Cek awal" || mode === "Gabungan";
+  $("ab_secU").classList.toggle("hidden", !showU);
+  $("ab_secA").classList.toggle("hidden", !showA);
+  if (ambCtx.edit) {
+    $("ab_info").textContent = `Mengedit catatan ${ambCtx.edit.jenis}.`;
+  } else {
+    const parts = [];
+    if (h.target) parts.push(`Sisa target: ${h.sisa} pcs`);
+    if (h.service > 0) parts.push(`Di service: ${h.service} pcs`);
+    $("ab_info").textContent =
+      parts.join(" · ") +
+      (h.service > 0 && mode === "Cek awal"
+        ? " — Pilih Gabungan jika sekaligus cek barang perbaikan."
+        : "");
+  }
+  abPreview();
 }
 function openAmbil(spId) {
   const sp = S.find((x) => x.id === spId);
   if (!sp) return;
-  ambCtx = { sp };
+  ambCtx = { sp, edit: null };
+  const h = hitung(sp);
+  $("ambilTitle").textContent = "Catat pengambilan";
+  $("ab_wJ").classList.remove("hidden");
   $("ab_t").value = todayStr();
-  $("ab_j").value = "Cek awal";
-  ["ab_s", "ab_d", "ab_x", "ab_c"].forEach((i) => ($(i).value = ""));
+  const sel = $("ab_j");
+  sel.querySelector('option[value="Cek ulang"]').disabled = h.service <= 0;
+  sel.querySelector('option[value="Gabungan"]').disabled = h.service <= 0;
+  sel.value =
+    h.service > 0 ? (h.sisa === 0 ? "Cek ulang" : "Gabungan") : "Cek awal";
+  ["ab_s", "ab_d", "ab_ax", "ab_ud", "ab_ux", "ab_c"].forEach(
+    (i) => ($(i).value = ""),
+  );
+  $("ab_err").textContent = "";
+  abSync();
+  $("ambilModal").showModal();
+}
+function openAmbilEdit(id) {
+  const rec = A.find((x) => x.id === id);
+  const sp = rec && S.find((x) => x.id === rec.spk);
+  if (!rec || !sp) return;
+  ambCtx = { sp, edit: rec };
+  $("ambilTitle").textContent = `Edit pengambilan (${rec.jenis})`;
+  $("ab_wJ").classList.add("hidden");
+  $("ab_t").value = rec.tgl || todayStr();
+  ["ab_s", "ab_d", "ab_ax", "ab_ud", "ab_ux"].forEach((i) => ($(i).value = ""));
+  if (rec.jenis === "Cek awal") {
+    $("ab_s").value = rec.siap;
+    $("ab_d").value = rec.diambil;
+    $("ab_ax").value = rec.ditolak || 0;
+  } else {
+    $("ab_ud").value = rec.diambil;
+    $("ab_ux").value = rec.ditolak || 0;
+  }
+  $("ab_c").value = rec.catatan || "";
   $("ab_err").textContent = "";
   abSync();
   $("ambilModal").showModal();
 }
 $("ab_j").onchange = abSync;
+["ab_s", "ab_d", "ab_ax", "ab_ud", "ab_ux"].forEach((id) => {
+  if ($(id)) $(id).oninput = abPreview;
+});
 $("abCancel").onclick = () => $("ambilModal").close();
 $("abSave").onclick = () =>
   busy($("abSave"), async () => {
     const sp = ambCtx.sp,
-      u = $("ab_j").value === "Cek ulang",
+      edit = ambCtx.edit,
+      mode = edit ? edit.jenis : $("ab_j").value,
       tgl = $("ab_t").value,
+      catatan = $("ab_c").value,
       err = (m) => ($("ab_err").textContent = m);
+    err("");
     const n = (v) => {
       const x = Number(v || 0);
       return Number.isInteger(x) && x >= 0 ? x : NaN;
     };
-    const siap = u ? 0 : n($("ab_s").value),
-      diambil = n($("ab_d").value),
-      ditolak = u ? n($("ab_x").value) : 0;
     if (!tgl) return err("Tanggal wajib diisi.");
-    if ([siap, diambil, ditolak].some(isNaN))
-      return err("Jumlah harus angka bulat 0 atau lebih.");
     const h0 = hitung(sp);
-    if (u) {
-      if (diambil + ditolak === 0)
-        return err("Isi jumlah diambil atau ditolak.");
-      if (diambil + ditolak > h0.service)
-        return err(`Cek ulang melebihi sisa service (${h0.service} pcs).`);
-    } else {
-      if (siap === 0) return err("Jumlah siap harus lebih dari 0.");
-      if (diambil > siap) return err("Diambil tidak boleh melebihi Siap.");
+
+    if (edit) {
+      let siap = 0,
+        diambil = 0,
+        ditolak = 0;
+      if (mode === "Cek awal") {
+        siap = n($("ab_s").value);
+        diambil = n($("ab_d").value);
+        ditolak = n($("ab_ax").value);
+        if ([siap, diambil, ditolak].some(isNaN))
+          return err("Jumlah harus angka bulat 0 atau lebih.");
+        if (siap === 0) return err("Jumlah siap harus lebih dari 0.");
+        if (diambil + ditolak > siap)
+          return err("Diambil + Ditolak tidak boleh melebihi Siap.");
+      } else {
+        diambil = n($("ab_ud").value);
+        ditolak = n($("ab_ux").value);
+        if ([diambil, ditolak].some(isNaN))
+          return err("Jumlah harus angka bulat 0 atau lebih.");
+        if (diambil + ditolak === 0)
+          return err("Isi jumlah diambil atau ditolak.");
+      }
+      const sim = A.map((a) =>
+        a.id === edit.id ? { ...a, tgl, siap, diambil, ditolak, catatan } : a,
+      );
+      const A0 = A;
+      A = sim;
+      const hNew = hitung(sp);
+      A = A0;
+      if (hNew.service < 0)
+        return err("Perubahan ditolak: sisa barang di service menjadi minus.");
+      if (
+        h0.target > 0 &&
+        hNew.terangkut > h0.target &&
+        hNew.terangkut > h0.terangkut &&
+        !confirm(
+          `Total terangkut akan menjadi ${hNew.terangkut} pcs (melebihi target SPK ${h0.target} pcs). Lanjut simpan?`,
+        )
+      )
+        return;
+      try {
+        const res = await api({
+          action: "ambilUpdate",
+          id: edit.id,
+          tgl,
+          siap,
+          diambil,
+          ditolak,
+          catatan,
+        });
+        const idx = A.findIndex((x) => x.id === edit.id);
+        if (idx >= 0) A[idx] = res.rec;
+        saveToLocalCache();
+        $("ambilModal").close();
+        renderAll();
+        toast("Catatan pengambilan diperbarui");
+      } catch (e) {
+        err(e.message);
+      }
+      return;
     }
-    try {
-      const res = await api({
+
+    // Create new pickup (Cek awal / Cek ulang / Gabungan)
+    let req = null,
+      addedDiambil = 0;
+    if (mode === "Gabungan") {
+      const uDiambil = n($("ab_ud").value),
+        uDitolak = n($("ab_ux").value),
+        siap = n($("ab_s").value),
+        diambil = n($("ab_d").value),
+        ditolak = n($("ab_ax").value);
+      if ([uDiambil, uDitolak, siap, diambil, ditolak].some(isNaN))
+        return err("Jumlah harus angka bulat 0 atau lebih.");
+      if (uDiambil + uDitolak === 0)
+        return err("Isi jumlah cek ulang (diambil atau ditolak).");
+      if (uDiambil + uDitolak > h0.service)
+        return err(`Cek ulang melebihi sisa service (${h0.service} pcs).`);
+      if (siap === 0) return err("Jumlah siap barang baru harus lebih dari 0.");
+      if (diambil + ditolak > siap)
+        return err("Diambil + Ditolak barang baru tidak boleh melebihi Siap.");
+      addedDiambil = uDiambil + diambil;
+      req = {
         action: "ambilSave",
         sid: sp.sid,
         spk: sp.id,
         tgl,
-        jenis: $("ab_j").value,
+        jenis: "Gabungan",
+        uDiambil,
+        uDitolak,
         siap,
         diambil,
         ditolak,
-        catatan: $("ab_c").value,
-      });
-      A.push(res.rec);
+        catatan,
+      };
+    } else if (mode === "Cek ulang") {
+      const diambil = n($("ab_ud").value),
+        ditolak = n($("ab_ux").value);
+      if ([diambil, ditolak].some(isNaN))
+        return err("Jumlah harus angka bulat 0 atau lebih.");
+      if (diambil + ditolak === 0)
+        return err("Isi jumlah diambil atau ditolak.");
+      if (diambil + ditolak > h0.service)
+        return err(`Cek ulang melebihi sisa service (${h0.service} pcs).`);
+      addedDiambil = diambil;
+      req = {
+        action: "ambilSave",
+        sid: sp.sid,
+        spk: sp.id,
+        tgl,
+        jenis: "Cek ulang",
+        siap: 0,
+        diambil,
+        ditolak,
+        catatan,
+      };
+    } else {
+      const siap = n($("ab_s").value),
+        diambil = n($("ab_d").value),
+        ditolak = n($("ab_ax").value);
+      if ([siap, diambil, ditolak].some(isNaN))
+        return err("Jumlah harus angka bulat 0 atau lebih.");
+      if (siap === 0) return err("Jumlah siap harus lebih dari 0.");
+      if (diambil + ditolak > siap)
+        return err("Diambil + Ditolak tidak boleh melebihi Siap.");
+      addedDiambil = diambil;
+      req = {
+        action: "ambilSave",
+        sid: sp.sid,
+        spk: sp.id,
+        tgl,
+        jenis: "Cek awal",
+        siap,
+        diambil,
+        ditolak,
+        catatan,
+      };
+    }
+
+    if (
+      h0.target > 0 &&
+      h0.terangkut + addedDiambil > h0.target &&
+      !confirm(
+        `Total terangkut akan menjadi ${h0.terangkut + addedDiambil} pcs (melebihi target SPK ${h0.target} pcs). Lanjut simpan?`,
+      )
+    )
+      return;
+
+    try {
+      const res = await api(req);
+      const recs = Array.isArray(res.recs) ? res.recs : [res.rec];
+      recs.forEach((rec) => A.push(rec));
+      saveToLocalCache();
       $("ambilModal").close();
       renderAll();
       toast(
         !h0.selesai && hitung(sp).selesai
           ? "SPK selesai! Tombol SPK baru sudah muncul."
-          : "Pengambilan tersimpan",
+          : mode === "Gabungan"
+            ? "Cek ulang & barang baru tersimpan"
+            : "Pengambilan tersimpan",
       );
     } catch (e) {
       err(e.message);
+    }
+  });
+
+// ---------- Modal edit laporan kroscek ----------
+let kEditCtx = null,
+  FKE = null;
+function openKroscekEdit(k) {
+  const s = D.find((x) => x.id === k.sid);
+  if (!s) return;
+  kEditCtx = k;
+  $("ke_t").value = ld(k.waktu) || todayStr();
+  $("ke_c").value = k.catatan || "";
+  $("ke_err").textContent = "";
+  $("ke_ph").innerHTML = photoHtml("ke_");
+  FKE = initPhotos("ke_", k.foto || [], () => ({
+    nama: s.nama,
+    lat: s.lat,
+    lng: s.lng,
+  }));
+  $("kroscekModal").showModal();
+}
+$("keCancel").onclick = () => $("kroscekModal").close();
+$("keSave").onclick = () =>
+  busy($("keSave"), async () => {
+    $("ke_err").textContent = "";
+    try {
+      const cat = $("ke_c").value.trim(),
+        tgl = $("ke_t").value;
+      if (!FKE.count() && !cat)
+        throw new Error("Isi catatan atau tambahkan foto.");
+      const foto = await FKE.upload();
+      const res = await api({
+        action: "kroscekUpdate",
+        id: kEditCtx.id,
+        tgl,
+        catatan: cat,
+        foto,
+      });
+      const idx = K.findIndex((x) => x.id === kEditCtx.id);
+      if (idx >= 0) K[idx] = res.rec;
+      saveToLocalCache();
+      $("kroscekModal").close();
+      renderAll();
+      toast("Laporan kroscek diperbarui");
+    } catch (e) {
+      $("ke_err").textContent = e.message;
     }
   });
 
@@ -3351,92 +3739,6 @@ function aiKonteks(men, M, real, luas, teks) {
     L.push("(daftar dipotong: " + n + " dari " + rows.length + " klien)");
   return L.join("\n").slice(0, 15000);
 }
-function aiKonteksLama(men, M, real, luas) {
-  const today = todayStr(),
-    m = (t) => aiMasking(t, M, real),
-    cd = (r) => (real ? r.nama : M.byId.get(r.id) || "Klien ?");
-  const L = [
-    "Hari ini: " + today,
-    "Klien per status: " +
-      STATUS.map((s) => s + " " + D.filter((r) => r.status === s).length).join(
-        ", ",
-      ),
-  ];
-  const fu = D.filter(
-    (r) => r.fu && !r.fuDone && r.fu <= today && FU_ST.includes(r.status),
-  ).sort((a, b) => a.fu.localeCompare(b.fu));
-  L.push("Follow-up jatuh tempo/terlambat: " + fu.length);
-  fu.slice(0, 8).forEach((r) =>
-    L.push("- " + cd(r) + " (" + r.status + ", " + r.fu + ")"),
-  );
-  const due = D.filter((r) => r.status === "SPK")
-    .map((r) => ({ r, i: spkInfo(r.id) }))
-    .filter((x) => x.i && !x.i.done && x.i.d <= 14);
-  L.push("SPK jatuh tempo 14 hari ke depan: " + due.length);
-  due.slice(0, 8).forEach((x) => L.push("- " + cd(x.r) + ": " + x.i.txt));
-  if (luas && !men.length) {
-    L.push("Kualitas supplier:");
-    D.filter((r) => r.status === "SPK")
-      .slice(0, 10)
-      .forEach((r) => {
-        const q = kualitasSupplier(r.id);
-        if (q)
-          L.push(
-            `- ${cd(r)}: lolos ${q.pLolos}%, service ${q.pSvc}%, retur ${q.pRej}% (${q.total} pcs)`,
-          );
-      });
-  }
-  men.forEach((r) => {
-    L.push("", "KLIEN: " + cd(r), "Status: " + r.status);
-    if (r.estimasi && r.estimasi !== "-")
-      L.push("Estimasi kirim/minggu: " + m(r.estimasi));
-    if (r.fu)
-      L.push(
-        "Follow-up: " +
-          r.fu +
-          (r.fuDone
-            ? " (sudah dikunjungi " + r.fuDone + ")"
-            : r.fu < today
-              ? " (terlambat)"
-              : ""),
-      );
-    const w = ld(r.waktu);
-    if (w) L.push("Dicatat " + Math.max(0, dayDiff(w, today)) + " hari lalu");
-    if (r.catatan) L.push("Catatan: " + m(r.catatan).slice(0, 600));
-    if (r.status === "SPK") {
-      const i = spkInfo(r.id);
-      if (i) L.push("SPK terakhir: " + i.txt);
-      const ss = sOf(r.id),
-        off = Math.max(0, ss.length - 3);
-      ss.slice(-3).forEach((s, n) => {
-        const h = hitung(s);
-        L.push(
-          `SPK ke-${off + n + 1}: target ${h.target}, terangkut ${h.terangkut}, di service ${h.service}, ditolak ${h.ditolak}, ${statusSpk(h)}`,
-        );
-      });
-      const q = kualitasSupplier(r.id);
-      if (q)
-        L.push(
-          `Kualitas: ${q.pLolos}% lolos, ${q.pSvc}% service, ${q.pRej}% retur dari ${q.total} pcs`,
-        );
-      const j = jadwalK(r);
-      if (j) L.push("Jadwal kroscek: " + jadwalTxt(j));
-      const ks = kOf(r.id)
-        .slice()
-        .sort((a, b) => b.waktu.localeCompare(a.waktu));
-      L.push("Jumlah laporan kroscek: " + ks.length);
-      ks.slice(0, 3).forEach((k) =>
-        L.push(
-          "Kroscek " +
-            ld(k.waktu) +
-            ": " +
-            m(k.catatan || "(tanpa catatan)").slice(0, 300),
-        ),
-      );
-    }
-  });
-  return L.join("\n").slice(0, 5500);
-}
 
 // Pisahkan blok JSON usulan di akhir jawaban (dipakai tombol "Pakai ini")
 function aiParse(t) {
@@ -3571,6 +3873,8 @@ async function aiKirim(teks) {
         ? "Tidak bisa terhubung ke server. Periksa sinyal lalu coba lagi."
         : e.message;
   } finally {
+    clearInterval(aiTimer);
+    aiTimer = null;
     aiBusy = false;
     aiNet();
     aiQuota();
