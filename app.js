@@ -14,7 +14,23 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"}); };
 const fmtDay = iso => { const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleDateString("id-ID",{dateStyle:"medium"}); };
 const badge = s => `<span class="badge" style="--c:${COL[s]||"#666"}">${esc(s)}</span>`;
-const thumb = (id, w) => `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
+const cleanPhotoId = v => {
+  const s = String(v || "").trim();
+  if (!s) return "";
+  const m = s.match(/\/d\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/);
+  const id = m ? m[1] : s;
+  return /^[\w-]{10,}$/.test(id) ? id : "";
+};
+const cleanPhotoList = arr => {
+  const seen = new Set(), out = [];
+  (Array.isArray(arr) ? arr : String(arr || "").split(/[,\r\n]+/)).forEach(x => {
+    const id = cleanPhotoId(x);
+    if (id && !seen.has(id)) { seen.add(id); out.push(id); }
+  });
+  return out;
+};
+const normPhotos = list => (list || []).map(x => (x && x.foto ? { ...x, foto: cleanPhotoList(x.foto) } : x));
+const thumb = (id, w) => `https://drive.google.com/thumbnail?id=${cleanPhotoId(id)}&sz=w${w}`;
 
 // ----- Foto cadangan lewat Apps Script + cache (IndexedDB) -----
 const PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -60,14 +76,18 @@ function getFoto(id){
   fotoWait.set(id, p); return p;
 }
 function pakaiCadangan(img){
-  const id = img.dataset.fid; if(!id || img.dataset.fb) return;
+  const id = cleanPhotoId(img.dataset.fid); if(!id || img.dataset.fb) return;
   img.dataset.fb = "1"; badIds.add(id); img.classList.add("ph-wait");
   getFoto(id).then(src => { img.src = src; img.classList.remove("ph-wait"); })
     .catch(() => { img.classList.remove("ph-wait"); img.classList.add("ph-fail"); img.dataset.fb = ""; img.title = "Foto gagal dimuat. Ketuk untuk coba lagi."; });
 }
 const FOTO_PUBLIK = true;   // samakan dengan FOTO_PUBLIK di Apps Script
-const fimg = id => { const fb = !FOTO_PUBLIK || badIds.has(id);
-  return `<img loading="lazy" data-fid="${id}" src="${fb ? PIXEL : thumb(id,300)}"${fb ? ' data-need="1"' : ""} alt="Foto">`; };
+const fimg = rawId => {
+  const id = cleanPhotoId(rawId);
+  if (!id) return "";
+  const fb = !FOTO_PUBLIK || badIds.has(id);
+  return `<img loading="lazy" data-fid="${id}" src="${fb ? PIXEL : thumb(id,300)}"${fb ? ' data-need="1"' : ""} alt="Foto">`;
+};
 
 document.addEventListener("error", e => { if(e.target.tagName==="IMG") pakaiCadangan(e.target); }, true);
 document.addEventListener("click", e => { const i = e.target.closest("img.ph-fail");
@@ -91,7 +111,7 @@ function loadFromLocalCache(){
     if(!raw) return false;
     const c = JSON.parse(raw);
     if(c && Array.isArray(c.D)){
-      D = c.D || []; K = c.K || []; S = c.S || []; A = c.A || [];
+      D = normPhotos(c.D || []); K = normPhotos(c.K || []); S = c.S || []; A = c.A || [];
       loaded = true;
       updateSyncStatus("synced");
       return true;
@@ -370,8 +390,8 @@ async function muat(silent = false) {
           String(x.id).startsWith("draft_k_") &&
           q0.some((i) => i.tempId === x.id),
       );
-    D = [...drafts, ...r.data];
-    K = [...kDrafts, ...r.kroscek];
+    D = normPhotos([...drafts, ...r.data]);
+    K = normPhotos([...kDrafts, ...r.kroscek]);
     S = r.spk || [];
     A = r.ambil || [];
     loaded = true;
@@ -586,10 +606,12 @@ function initPhotos(p, initial = [], ctx = null) {
     },
   };
 }
-const thumbs = (ids, dl) =>
-  ids.length
+const thumbs = (rawIds, dl) => {
+  const ids = cleanPhotoList(rawIds);
+  return ids.length
     ? `<div class="th">${ids.map((id) => `<div class="ph"><a href="${thumb(id, 1600)}" data-lb="${id}">${fimg(id)}</a>${dl ? `<button type="button" data-act="dlfoto" data-id="${id}" title="Unduh foto" aria-label="Unduh foto"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg></button>` : ""}</div>`).join("")}</div>`
     : "";
+};
 // ---------- Simpan / bagikan file (aman untuk iOS & mode aplikasi) ----------
 const isIOS =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -666,7 +688,9 @@ async function simpanSemua(ids) {
 // ---------- Tampilan foto besar ----------
 const bigMem = new Map(),
   lb = { ids: [], i: 0, tok: 0 };
-async function besar(id) {
+async function besar(rawId) {
+  const id = cleanPhotoId(rawId);
+  if (!id) throw new Error("ID foto tidak valid.");
   if (bigMem.has(id)) return bigMem.get(id);
   let err;
   for (let n = 0; n < 3; n++) {
@@ -1275,6 +1299,7 @@ const urutDekat = (rows, w, get = (x) => x) =>
 const urutBtn = (w) =>
   `<div class="acts" style="margin:0 0 6px"><button class="btn-s sm" data-act="urut" data-w="${w}">${urut[w] === "jarak" ? "Terdekat dulu · ketuk untuk urutan biasa" : "Urutkan terdekat"}</button></div>`;
 
+let fuExpand = false;
 function renderDash() {
   if ($("dashDate"))
     $("dashDate").textContent = new Date().toLocaleDateString("id-ID", {
@@ -1299,32 +1324,61 @@ function renderDash() {
       )
       .join("")}</div>` +
     `<div class="seg-leg">${STATUS.map((s) => `<div class="lg" data-go="riwayat" data-st="${s}" style="--c:${COL[s]}"><i></i><span>${s}</span><b>${cnt(s)}</b></div>`).join("")}</div>`;
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const mon = new Date(now);
-  mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  const wk = [];
-  for (let i = 7; i >= 0; i--) {
-    const s = new Date(mon);
-    s.setDate(mon.getDate() - i * 7);
-    const e = new Date(s);
-    e.setDate(s.getDate() + 7);
-    wk.push({
-      l: s.toLocaleDateString("id-ID", { day: "numeric", month: "short" }),
-      cur: i === 0,
-      n: D.filter((r) => {
-        const t = new Date(r.waktu);
-        return t >= s && t < e;
-      }).length,
+
+  // Progres & kualitas SPK keseluruhan (menggantikan Data baru per minggu)
+  const supAll = D.filter((r) => r.status === "SPK");
+  const spkActive = [];
+  let sumTarget = 0,
+    sumAngkut = 0,
+    sumSisa = 0,
+    allLolos = 0,
+    allSvc = 0,
+    allRej = 0;
+  supAll.forEach((r) => {
+    sOf(r.id).forEach((sp) => {
+      const h = hitung(sp);
+      allLolos += h.terangkut;
+      allSvc += h.service;
+      allRej += h.ditolak;
+      if (!h.selesai && h.target > 0) {
+        spkActive.push(sp);
+        sumTarget += h.target;
+        sumAngkut += Math.min(h.target, h.terangkut);
+        sumSisa += h.sisa;
+      }
     });
+  });
+  const totalQ = allLolos + allSvc + allRej;
+  const pctTarget = sumTarget ? Math.min(100, Math.round((sumAngkut / sumTarget) * 100)) : 0;
+  const pctLolos = totalQ ? Math.round((allLolos / totalQ) * 100) : 0;
+  const pctSvc = totalQ ? Math.round((allSvc / totalQ) * 100) : 0;
+  const pctRej = totalQ ? Math.max(0, 100 - pctLolos - pctSvc) : 0;
+  if ($("spkSumCnt")) $("spkSumCnt").textContent = `${spkActive.length} aktif`;
+  if ($("spkSum")) {
+    $("spkSum").innerHTML =
+      supAll.length && (sumTarget > 0 || totalQ > 0)
+        ? `<div class="spk-sum-grid">
+            <div class="spk-sum-box brand"><span>Terangkut aktif</span><b>${sumAngkut}</b></div>
+            <div class="spk-sum-box"><span>Sisa target</span><b>${sumSisa}</b></div>
+            <div class="spk-sum-box"><span>Rata-rata lolos</span><b>${totalQ ? pctLolos + "%" : "-"}</b></div>
+          </div>
+          ${sumTarget > 0 ? `<div class="prog-box">
+            <div class="prog-head"><span><b>Capaian target aktif</b></span><span>${sumAngkut}/${sumTarget} pcs (${pctTarget}%)</span></div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pctTarget}%"></div></div>
+          </div>` : ""}
+          ${totalQ > 0 ? `<div class="quality-box" style="margin-top:8px">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
+              <span><b>Kualitas total:</b> ${pctLolos}% Lolos (${allLolos} pcs)</span>
+              <span class="muted">${allSvc} service · ${allRej} retur</span>
+            </div>
+            <div class="quality-bar">
+              <div class="q-lolos" style="width:${pctLolos}%"></div>
+              <div class="q-svc" style="width:${pctSvc}%"></div>
+              <div class="q-rej" style="width:${pctRej}%"></div>
+            </div>
+          </div>` : ""}`
+        : `<p class="muted">Belum ada SPK aktif atau catatan pengambilan.</p>`;
   }
-  const wm = Math.max(1, ...wk.map((w) => w.n));
-  $("wk").innerHTML = wk
-    .map(
-      (w) =>
-        `<div${w.cur ? ' class="cur"' : ""}><span>${w.n}</span><div style="height:${(w.n / wm) * 80}%"></div><span>${w.l}</span></div>`,
-    )
-    .join("");
 
   const today = todayStr();
   const fuToday = D.filter(
@@ -1349,6 +1403,16 @@ function renderDash() {
       $("routeText").textContent =
         `${fuToday.length} follow-up · ${kToday.length} kroscek · ${ruteWithCoords.length} lokasi berkoordinat`;
       $("routeNum").textContent = ruteHariIni.length;
+      if ($("openMapRouteBtn")) {
+        $("openMapRouteBtn").onclick = () => {
+          mapFilter = "today";
+          mapShowRoute = true;
+          mapFitKey = null;
+          mapSig = "";
+          syncMapControls();
+          showView("peta");
+        };
+      }
       $("openRouteBtn").onclick = () => {
         if (!ruteWithCoords.length)
           return toast(
@@ -1374,8 +1438,6 @@ function renderDash() {
           const waypoints = pts.slice(0, pts.length - 1).join("|");
           url = `https://www.google.com/maps/dir/?api=1&destination=${dest}&waypoints=${waypoints}`;
         }
-        // Pindah langsung di tab yang sama (tanpa tab kosong dulu).
-        // Jeda 1,5 dtk hanya kalau ada toast "titik sisanya tidak ikut", supaya sempat terbaca.
         setTimeout(
           () => {
             window.location.href = url;
@@ -1388,12 +1450,13 @@ function renderDash() {
     }
   }
 
-  const fu = urutDekat(
+  const fuAll = urutDekat(
     D.filter((r) => r.fu && !r.fuDone && FU_ST.includes(r.status)).sort(
       (a, b) => a.fu.localeCompare(b.fu),
     ),
     "fu",
-  ).slice(0, 6);
+  );
+  const fu = fuExpand ? fuAll : fuAll.slice(0, 6);
   $("fuList").innerHTML = fu.length
     ? urutBtn("fu") +
       fu
@@ -1401,7 +1464,10 @@ function renderDash() {
           (r) =>
             `<div class="li go" data-go="riwayat" data-q="${esc(r.nama)}"><span class="li-main"><b>${esc(r.nama)}</b><span class="muted">${fmtDay(r.fu)}${r.fu < today ? " · terlambat" : ""}${jarakInfo(r)}</span>${badge(r.status)}</span><span class="li-acts">${mapMini(r)}<button class="sm" data-act="fudone" data-id="${esc(r.id)}">Sudah</button></span></div>`,
         )
-        .join("")
+        .join("") +
+      (fuAll.length > 6
+        ? `<button type="button" class="btn-s sm dash-more" data-act="fumore">${fuExpand ? "Tampilkan lebih ringkas" : `Lihat semua follow-up (${fuAll.length})`}</button>`
+        : "")
     : `<p class="muted">Tidak ada follow-up yang menunggu. Isi tanggal follow-up di form klien.</p>`;
 
   const jk0 = D.filter((r) => r.status === "SPK")
@@ -1603,6 +1669,20 @@ function renderSpk() {
                   : "#1b7a4b"
             : "";
         const q = kualitasSupplier(r.id);
+        const progPct =
+          i && i.h.target > 0
+            ? Math.min(100, Math.round((i.h.terangkut / i.h.target) * 100))
+            : 0;
+        const progHtml =
+          i && i.h.target > 0
+            ? `<div class="prog-box">
+    <div class="prog-head">
+      <span><b>Progres SPK ke-${i.n}:</b> ${i.h.terangkut}/${i.h.target} pcs (${progPct}%)</span>
+      <span class="muted">${i.h.sisa > 0 ? `Sisa ${i.h.sisa}` : "Target tercapai"}${i.h.service > 0 ? ` · ${i.h.service} service` : ""}</span>
+    </div>
+    <div class="prog-track"><div class="prog-fill" style="width:${progPct}%"></div></div>
+  </div>`
+            : "";
         const qHtml = q
           ? `<div class="quality-box">
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
@@ -1621,6 +1701,7 @@ function renderSpk() {
     <div class="rl">${hpCell(r.hp)}${mapBtns(r)}</div>
     ${r.alamat ? `<div class="muted">${esc(r.alamat)}</div>` : ""}
     <div class="muted">${sOf(r.id).length} SPK · ${K.filter((k) => k.sid === r.id).length} laporan kroscek</div>
+    ${progHtml}
     ${qHtml}
     <div class="acts">${!i || i.done ? `<button class="sm" data-act="spknew" data-id="${esc(r.id)}">${i ? "SPK baru" : "Isi data SPK"}</button>` : ""}<button class="sm" data-act="detail" data-id="${esc(r.id)}">Buka halaman supplier</button></div></div>`;
       })
@@ -1890,14 +1971,21 @@ function renderSpkDetail() {
     });
 }
 
-// ---------- Peta ----------
+// ---------- Peta Interaktif ----------
 let map,
   layer,
+  mapRouteLayer,
+  mapMyMarker,
   tileNormalLayer,
   tileSatelitLayer,
   mapMode = "normal";
 let mapSig = "",
-  mapFitKey = null;
+  mapFitKey = null,
+  mapFilter = "all",
+  mapShowRoute = false,
+  mapShowLabels = false,
+  pendingMapFocusId = null;
+const markerById = new Map();
 
 const TILES = {
   normal: {
@@ -1913,7 +2001,6 @@ const TILES = {
   },
 };
 
-// Ukuran titik mengikuti zoom: kecil saat zoom jauh, penuh saat zoom dekat
 const markerSize = (z) => ({
   r: z < 11 ? 3.5 : z < 13 ? 4.5 : z < 15 ? 6 : z < 17 ? 8 : 9,
   w: z < 15 ? 1.2 : 2.5,
@@ -1921,7 +2008,78 @@ const markerSize = (z) => ({
 function resizeMarkers() {
   if (!map || !layer) return;
   const s = markerSize(map.getZoom());
-  layer.eachLayer((m) => m.setStyle({ radius: s.r, weight: s.w }));
+  layer.eachLayer((m) => {
+    if (m.setStyle) m.setStyle({ radius: s.r, weight: s.w });
+  });
+}
+
+function mapTodayList() {
+  const today = todayStr();
+  const fuToday = D.filter(
+    (r) => r.fu && !r.fuDone && r.fu <= today && FU_ST.includes(r.status),
+  );
+  const kToday = D.filter((r) => r.status === "SPK")
+    .map((r) => ({ r, j: jadwalK(r) }))
+    .filter((x) => x.j && x.j.hari.length && x.j.hariIni && !x.j.sudah)
+    .map((x) => x.r);
+  const all = [
+    ...fuToday,
+    ...kToday.filter((kr) => !fuToday.some((fr) => fr.id === kr.id)),
+  ];
+  return myPos
+    ? all.slice().sort((a, b) => (jarakKm(a) ?? 9999) - (jarakKm(b) ?? 9999))
+    : all;
+}
+
+function mapFilteredRows() {
+  const f = $("mapSt") ? $("mapSt").value : "";
+  const today = todayStr();
+  let rows = D.filter((r) => !f || r.status === f);
+  if (mapFilter === "today") {
+    const idsToday = new Set(mapTodayList().map((x) => x.id));
+    rows = rows.filter((r) => idsToday.has(r.id));
+  } else if (mapFilter === "spk") {
+    rows = rows.filter((r) => r.status === "SPK");
+  } else if (mapFilter === "svc") {
+    rows = rows.filter(
+      (r) => r.status === "SPK" && sOf(r.id).some((s) => hitung(s).service > 0),
+    );
+  } else if (mapFilter === "fu") {
+    rows = rows.filter(
+      (r) => r.fu && !r.fuDone && FU_ST.includes(r.status) && r.fu <= addDays(today, 30),
+    );
+  }
+  return rows;
+}
+
+function syncMapControls() {
+  if ($("mapChips")) {
+    $("mapChips")
+      .querySelectorAll("[data-mf]")
+      .forEach((b) => b.classList.toggle("on", b.dataset.mf === mapFilter));
+  }
+  if ($("mapRouteBtn")) $("mapRouteBtn").classList.toggle("on", mapShowRoute);
+  if ($("mapLabelBtn")) $("mapLabelBtn").classList.toggle("on", mapShowLabels);
+  if ($("mapLocateBtn")) $("mapLocateBtn").classList.toggle("on", !!myPos);
+}
+
+function waHref(hp) {
+  let n = String(hp || "").replace(/\D/g, "");
+  if (!n) return "";
+  n = n.startsWith("0") ? "62" + n.slice(1) : n.startsWith("8") ? "62" + n : n;
+  return "https://wa.me/" + n;
+}
+
+function openOnMap(id) {
+  const r = D.find((x) => x.id === id);
+  if (!r || r.lat == null || r.lng == null)
+    return toast("Lokasi klien ini belum punya koordinat.");
+  mapFilter = "all";
+  if ($("mapSt")) $("mapSt").value = "";
+  pendingMapFocusId = id;
+  mapSig = "";
+  syncMapControls();
+  showView("peta");
 }
 
 function switchMapTile(mode) {
@@ -1945,8 +2103,25 @@ function switchMapTile(mode) {
   if (btn) btn.classList.add("on");
 }
 
+function drawMyPosMarker() {
+  if (!map || !myPos) return;
+  if (mapMyMarker) map.removeLayer(mapMyMarker);
+  mapMyMarker = L.marker([myPos.lat, myPos.lng], {
+    icon: L.divIcon({
+      className: "",
+      html: '<div class="map-my-dot" title="Posisi Anda"></div>',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    }),
+    zIndexOffset: 900,
+  })
+    .bindPopup("<b>Posisi Anda sekarang</b>")
+    .addTo(map);
+}
+
 function renderMap() {
   if (cur !== "peta") return;
+  syncMapControls();
   if (!map) {
     map = L.map("map", { attributionControl: false }).setView([-6.6, 110.7], 8);
     L.control.attribution({ prefix: false }).addTo(map);
@@ -1956,22 +2131,23 @@ function renderMap() {
       attribution: TILES.normal.attr,
     }).addTo(map);
     layer = L.layerGroup().addTo(map);
+    mapRouteLayer = L.layerGroup().addTo(map);
     map.on("zoomend", resizeMarkers);
     switchMapTile("satelit");
-    // Wire tile toggle buttons
     const tn = $("tileNormal"),
       ts = $("tileSatelit");
     if (tn) tn.onclick = () => switchMapTile("normal");
     if (ts) ts.onclick = () => switchMapTile("satelit");
   }
   setTimeout(() => map.invalidateSize(), 60);
+  drawMyPosMarker();
+
   const f = $("mapSt").value,
-    all = D.filter((r) => !f || r.status === f),
+    all = mapFilteredRows(),
     pts = all.filter((r) => r.lat != null && r.lng != null);
+  const posSig = myPos ? `${myPos.lat.toFixed(4)},${myPos.lng.toFixed(4)}` : "";
   const sig =
-    f +
-    "|" +
-    all.length +
+    [f, mapFilter, mapShowRoute ? 1 : 0, mapShowLabels ? 1 : 0, posSig, all.length].join("|") +
     "|" +
     pts
       .map((r) =>
@@ -1984,56 +2160,211 @@ function renderMap() {
           r.alamat,
           r.hp,
           r.estimasi,
+          r.catatan,
           (r.foto || [])[0] || "",
         ].join("~"),
       )
       .join("^");
-  if (sig === mapSig) return; // tidak ada perubahan: popup dan zoom dibiarkan
-  mapSig = sig;
-  layer.clearLayers();
-  pts.forEach((r) => {
-    const fotoId = r.foto && r.foto.length ? r.foto[0] : null;
-    const popupHtml = `
-      <div class="map-card-thumb">
-        ${fotoId ? fimg(fotoId) : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:0.8rem"><svg class="ico" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Belum ada foto rumah</div>`}
-        <span class="badge map-card-badge" style="--c:${COL[r.status] || "#0d9488"}">${esc(r.status)}</span>
-      </div>
-      <div class="map-card-body">
-        <b>${esc(r.nama)}</b>
-        <div class="map-card-meta">
-          ${r.alamat ? `<div><svg class="ico" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg> ${esc(r.alamat)}</div>` : ""}
-          ${r.hp ? `<div><svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.86 19.86 0 0 1 3.09 4.18 2 2 0 0 1 5.07 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L9.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg> <a href="tel:${esc(r.hp)}" class="lnk">${esc(r.hp)}</a></div>` : ""}
-          ${r.estimasi && r.estimasi !== "-" ? `<div><svg class="ico" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg> Est: ${esc(r.estimasi)}</div>` : ""}
-        </div>
-        <div class="map-card-acts">
-          <a href="${esc(mapUrl(r))}" target="_blank" rel="noopener" class="btn-s"><svg class="ico" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg> Rute Maps</a>
-          ${r.status === "SPK" ? `<button class="sm" data-act="detail" data-id="${esc(r.id)}">Detail</button>` : ""}
-        </div>
-      </div>
-    `;
+  if (sig !== mapSig) {
+    mapSig = sig;
+    layer.clearLayers();
+    mapRouteLayer.clearLayers();
+    markerById.clear();
 
-    L.circleMarker([r.lat, r.lng], {
-      radius: markerSize(map.getZoom()).r,
-      color: "#ffffff",
-      weight: markerSize(map.getZoom()).w,
-      fillColor: COL[r.status] || "#0d9488",
-      fillOpacity: 0.95,
-    })
-      .bindPopup(popupHtml, { maxWidth: 280, minWidth: 240 })
-      .addTo(layer);
-  });
-  if (pts.length && mapFitKey !== f) {
-    mapFitKey = f;
-    map.fitBounds(
-      pts.map((r) => [r.lat, r.lng]),
-      { padding: [40, 40], maxZoom: 16 },
-    );
+    pts.forEach((r) => {
+      const fotoId = r.foto && r.foto.length ? r.foto[0] : null;
+      const dist = jarakKm(r);
+      const distHtml =
+        dist != null
+          ? `<span class="map-dist">${dist < 1 ? Math.round(dist * 1000) + " m" : dist.toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " km"} dari Anda</span>`
+          : "";
+      const wa = waHref(r.hp);
+      const hasSpkHist = r.status === "SPK" || sOf(r.id).length > 0 || kOf(r.id).length > 0;
+      const popupHtml = `
+        <div class="map-card-thumb">
+          ${fotoId ? fimg(fotoId) : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:0.8rem"><svg class="ico" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Belum ada foto rumah</div>`}
+          <span class="badge map-card-badge" style="--c:${COL[r.status] || "#0d9488"}">${esc(r.status)}</span>
+        </div>
+        <div class="map-card-body">
+          <b>${esc(r.nama)}</b>
+          ${distHtml}
+          <div class="map-card-meta">
+            ${r.alamat ? `<div><svg class="ico" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg> ${esc(r.alamat)}</div>` : ""}
+            ${r.hp ? `<div><svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.86 19.86 0 0 1 3.09 4.18 2 2 0 0 1 5.07 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L9.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg> <a href="tel:${esc(r.hp)}" class="lnk">${esc(r.hp)}</a></div>` : ""}
+            ${r.estimasi && r.estimasi !== "-" ? `<div><svg class="ico" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg> Est: ${esc(r.estimasi)}</div>` : ""}
+          </div>
+          ${r.catatan ? `<div class="map-card-note">${esc(r.catatan)}</div>` : ""}
+          <div class="map-card-acts">
+            <a href="${esc(mapUrl(r))}" target="_blank" rel="noopener" class="btn-s"><svg class="ico" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg> Rute</a>
+            ${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener" class="btn-s" style="color:#16a34a">Chat WA</a>` : ""}
+            <button type="button" class="btn-s sm" data-act="edit" data-id="${esc(r.id)}">Edit</button>
+            ${hasSpkHist ? `<button type="button" class="sm" data-act="detail" data-id="${esc(r.id)}">Supplier</button>` : ""}
+          </div>
+        </div>
+      `;
+
+      const m = L.circleMarker([r.lat, r.lng], {
+        radius: markerSize(map.getZoom()).r,
+        color: "#ffffff",
+        weight: markerSize(map.getZoom()).w,
+        fillColor: COL[r.status] || "#0d9488",
+        fillOpacity: 0.95,
+      }).bindPopup(popupHtml, { maxWidth: 280, minWidth: 245 });
+      if (mapShowLabels) {
+        m.bindTooltip(esc(r.nama), {
+          permanent: true,
+          direction: "right",
+          offset: [8, 0],
+          className: "map-lbl",
+        });
+      }
+      m.addTo(layer);
+      markerById.set(r.id, m);
+    });
+
+    // Jalur kunjungan hari ini (polyline + nomor urut)
+    if (mapShowRoute) {
+      const routePts = mapTodayList().filter((r) => r.lat != null && r.lng != null);
+      if (routePts.length) {
+        const latlngs = [
+          ...(myPos ? [[myPos.lat, myPos.lng]] : []),
+          ...routePts.map((r) => [r.lat, r.lng]),
+        ];
+        if (latlngs.length >= 2) {
+          L.polyline(latlngs, {
+            color: "#14b8a6",
+            weight: 3.5,
+            opacity: 0.9,
+            dashArray: "8 6",
+          }).addTo(mapRouteLayer);
+        }
+        routePts.forEach((r, idx) => {
+          L.marker([r.lat, r.lng], {
+            icon: L.divIcon({
+              className: "",
+              html: `<div class="map-route-num">${idx + 1}</div>`,
+              iconSize: [22, 22],
+              iconAnchor: [11, 26],
+            }),
+            interactive: false,
+            zIndexOffset: 600,
+          }).addTo(mapRouteLayer);
+        });
+      }
+    }
+
+    const fitKey = `${f}|${mapFilter}|${mapShowRoute ? 1 : 0}`;
+    if (pts.length && mapFitKey !== fitKey && !pendingMapFocusId) {
+      mapFitKey = fitKey;
+      map.fitBounds(
+        pts.map((r) => [r.lat, r.lng]),
+        { padding: [40, 40], maxZoom: 16 },
+      );
+    }
   }
+
+  if (pendingMapFocusId) {
+    const targetId = pendingMapFocusId;
+    pendingMapFocusId = null;
+    const m = markerById.get(targetId);
+    if (m) {
+      setTimeout(() => {
+        map.setView(m.getLatLng(), 17, { animate: true });
+        m.openPopup();
+      }, 120);
+    }
+  }
+
   $("mapInfo").textContent =
     `${pts.length} lokasi tampil.` +
     (all.length > pts.length
-      ? ` ${all.length - pts.length} data belum punya koordinat (isi lewat tombol "Ambil lokasi saya" atau link Maps).`
-      : "");
+      ? ` ${all.length - pts.length} data belum punya koordinat.`
+      : "") +
+    (mapShowRoute ? " Jalur kunjungan hari ini aktif." : "");
+}
+
+// Wire interactive map controls
+if ($("mapChips")) {
+  $("mapChips").onclick = (e) => {
+    const b = e.target.closest("[data-mf]");
+    if (!b) return;
+    mapFilter = b.dataset.mf;
+    mapFitKey = null;
+    syncMapControls();
+    renderMap();
+  };
+}
+if ($("mapLocateBtn")) {
+  $("mapLocateBtn").onclick = () =>
+    busy($("mapLocateBtn"), async () => {
+      try {
+        await posisiSaya();
+        mapSig = "";
+        renderMap();
+        if (map && myPos) map.setView([myPos.lat, myPos.lng], 15, { animate: true });
+        toast("Posisi Anda ditemukan. Jarak tampil di popup klien.");
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+}
+if ($("mapRouteBtn")) {
+  $("mapRouteBtn").onclick = () => {
+    const routePts = mapTodayList().filter((r) => r.lat != null && r.lng != null);
+    if (!mapShowRoute && !routePts.length)
+      return toast("Tidak ada kunjungan hari ini yang memiliki koordinat.");
+    mapShowRoute = !mapShowRoute;
+    mapFitKey = null;
+    syncMapControls();
+    renderMap();
+  };
+}
+if ($("mapLabelBtn")) {
+  $("mapLabelBtn").onclick = () => {
+    mapShowLabels = !mapShowLabels;
+    syncMapControls();
+    renderMap();
+  };
+}
+if ($("mapQ") && $("mapSuggest")) {
+  const drawMapSuggest = () => {
+    const q = $("mapQ").value.trim().toLowerCase();
+    const box = $("mapSuggest");
+    if (!q) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    const matches = D.filter((r) =>
+      [r.nama, r.alamat, r.status].join(" ").toLowerCase().includes(q),
+    ).slice(0, 8);
+    if (!matches.length) {
+      box.innerHTML = `<div class="map-suggest-item" style="cursor:default"><span>Tidak ditemukan</span></div>`;
+      box.classList.remove("hidden");
+      return;
+    }
+    box.innerHTML = matches
+      .map(
+        (r) =>
+          `<button type="button" class="map-suggest-item" data-mapid="${esc(r.id)}"><span><b>${esc(r.nama)}</b><small>${esc(r.alamat || "Tanpa alamat")}${r.lat == null ? " · belum ada lokasi" : ""}</small></span>${badge(r.status)}</button>`,
+      )
+      .join("");
+    box.classList.remove("hidden");
+  };
+  $("mapQ").oninput = drawMapSuggest;
+  $("mapQ").onfocus = drawMapSuggest;
+  $("mapSuggest").onclick = (e) => {
+    const b = e.target.closest("[data-mapid]");
+    if (!b) return;
+    $("mapSuggest").classList.add("hidden");
+    const r = D.find((x) => x.id === b.dataset.mapid);
+    if (r) $("mapQ").value = r.nama;
+    openOnMap(b.dataset.mapid);
+  };
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".map-search-wrap") && $("mapSuggest"))
+      $("mapSuggest").classList.add("hidden");
+  });
 }
 
 // ---------- Navigasi ----------
@@ -2308,7 +2639,10 @@ document.addEventListener("click", async (e) => {
     renderRiwayat();
     scrollTo(0, 0);
   } else if (a === "reload") muat();
-  else if (a === "urut")
+  else if (a === "fumore") {
+    fuExpand = !fuExpand;
+    renderDash();
+  } else if (a === "urut")
     busy(b, async () => {
       const w = b.dataset.w;
       if (urut[w] === "jarak") {
@@ -3356,6 +3690,7 @@ const aiRealOn = () => {
 const aiRx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const aiFmt = (s) =>
   esc(s)
+    .replace(/^#{1,3}[ \t]+(.+)$/gm, "<h4>$1</h4>")
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/^[ \t]*[-*] /gm, "• ")
     .replace(/\n{3,}/g, "\n\n");
@@ -3602,9 +3937,84 @@ function aiKonteks(men, M, real, luas, teks) {
   }
 
   // Analisis tambahan sesuai topik pertanyaan (semua dihitung aplikasi)
-  const tRank = tSpk || /bermasalah|masalah|peringkat|ranking|terbaik|terburuk|paling/.test(q),
+  const tRank = tSpk || /bermasalah|masalah|peringkat|ranking|terbaik|terburuk|paling|perhatian|macet/.test(q),
     tRute = /rute|kunjung|jalan|prioritas|rencana|urut|hari ini/.test(q),
-    tTren = /tren|naik|turun|minggu|bulan|perkembangan|statistik|rekap/.test(q);
+    tTren = /tren|naik|turun|minggu|bulan|perkembangan|statistik|rekap/.test(q),
+    tProspek = /prospek|hubungi|lama|janji|minggu|bulan|tertarik|ragu|follow|tawar|potensial|siap/.test(q),
+    tPerhatian = tRank || tKros || tRute;
+
+  // Deteksi pertanyaan berdasarkan wilayah/alamat (mis. "di Bondo", "Karanggondang", "Tawar")
+  const areaStop = new Set(["yang", "dari", "untuk", "dengan", "belum", "sudah", "tidak", "masih", "kalau", "karena", "lewat", "tahu", "daerah", "area", "desa", "klien", "supplier"]);
+  const areaTokens = new Set();
+  rows.forEach((r) => {
+    String(r.alamat || "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !areaStop.has(w))
+      .forEach((w) => areaTokens.add(w));
+  });
+  const matchedAreas = [...areaTokens].filter((w) => q.includes(w)).slice(0, 2);
+  matchedAreas.forEach((area) => {
+    const hit = rows.filter((r) => String(r.alamat || "").toLowerCase().includes(area));
+    if (hit.length) {
+      L.push("", `KLIEN DI AREA "${area.toUpperCase()}" (${hit.length} klien)`);
+      hit.slice(0, 15).forEach((r) =>
+        L.push(
+          `- ${cd(r)} | ${r.status} | ${pendek(r.alamat, 40)} | fu ${r.fu || "-"}${r.fuDone ? " (sudah " + r.fuDone + ")" : ""}${r.catatan ? " | " + pendek(r.catatan, 120) : ""}`,
+        ),
+      );
+    }
+  });
+
+  if (tProspek) {
+    const prospek = rows
+      .filter((r) => FU_ST.includes(r.status) && (!r.fu || r.fuDone || r.fu <= today))
+      .map((r) => {
+        const refTgl = r.fuDone || ld(r.waktu);
+        const umur = refTgl ? Math.max(0, dayDiff(refTgl, today)) : 0;
+        const janji = /minggu|bulan|konfirmasi|orderan|selesai|kabari|tukang/i.test(r.catatan || "");
+        return { r, umur, janji };
+      })
+      .filter((x) => x.umur >= 10 || x.janji)
+      .sort((a, b) => (b.janji - a.janji) || (b.umur - a.umur));
+    L.push("", "PROSPEK SIAP DIHUBUNGI LAGI (Tertarik/Ragu-ragu tanpa jadwal mendatang)");
+    prospek.slice(0, 12).forEach((x, i) =>
+      L.push(
+        `${i + 1}. ${cd(x.r)} (${x.r.status}, ${pendek(x.r.alamat || "-", 25)}, ${x.umur} hari sejak update terakhir): ${pendek(x.r.catatan || "(tanpa catatan)", 110)}`,
+      ),
+    );
+    if (!prospek.length) L.push("(tidak ada prospek tertunda)");
+  }
+
+  if (tPerhatian) {
+    const warn = [];
+    sup.forEach((r) => {
+      const i = spkInfo(r.id);
+      if (!i || i.done) return;
+      const reasons = [];
+      const ks = kOf(r.id).slice().sort((a, b) => b.waktu.localeCompare(a.waktu));
+      const lastK = ks.length ? ld(ks[0].waktu) : "";
+      const kAge = lastK ? Math.max(0, dayDiff(lastK, today)) : 999;
+      if (!lastK) reasons.push("belum pernah dikroscek");
+      else if (kAge >= 7) reasons.push(`terakhir kroscek ${kAge} hari lalu (${lastK})`);
+      if (i.d < 0) reasons.push(`SPK terlambat ${-i.d} hari (${i.h.terangkut}/${i.h.target} pcs)`);
+      else if (i.d <= 10 && i.h.target > 0 && i.h.sisa / i.h.target >= 0.4)
+        reasons.push(`deadline ${i.d} hari lagi tapi masih kurang ${i.h.sisa}/${i.h.target} pcs`);
+      const svAge = umurService(r.id);
+      if (i.h.service > 0 && svAge && dayDiff(svAge, today) >= 5)
+        reasons.push(`${i.h.service} pcs di service selama ${dayDiff(svAge, today)} hari`);
+      const qk = kualitasSupplier(r.id);
+      if (qk && qk.pLolos < 80) reasons.push(`kualitas lolos rendah (${qk.pLolos}%)`);
+      if (reasons.length) warn.push({ r, reasons, score: reasons.length * 10 + Math.min(kAge, 30) });
+    });
+    L.push("", "SUPPLIER BUTUH PERHATIAN (dihitung aplikasi)");
+    warn
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10)
+      .forEach((w, idx) => L.push(`${idx + 1}. ${cd(w.r)}: ${w.reasons.join("; ")}`));
+    if (!warn.length) L.push("(semua supplier aktif dalam kondisi lancar)");
+  }
+
   if (tRank) {
     const rk = sup
       .map((r) => ({ r, qk: kualitasSupplier(r.id) }))
@@ -3664,6 +4074,7 @@ function aiKonteks(men, M, real, luas, teks) {
   // Detail klien yang disebut di percakapan (maks 3)
   men.forEach((r) => {
     L.push("", "DETAIL KLIEN: " + cd(r), "Status: " + r.status);
+    if (r.alamat) L.push("Wilayah/alamat: " + pendek(r.alamat, 80));
     if (r.estimasi && r.estimasi !== "-")
       L.push("Estimasi kirim/minggu: " + m(r.estimasi));
     if (r.fu)
@@ -3722,6 +4133,7 @@ function aiKonteks(men, M, real, luas, teks) {
       cd(r) +
       " | " +
       r.status +
+      (r.alamat ? " | " + pendek(r.alamat, 30) : "") +
       " | est " +
       (r.estimasi && r.estimasi !== "-" ? m(r.estimasi) : "-") +
       " | fu " +
@@ -3729,8 +4141,8 @@ function aiKonteks(men, M, real, luas, teks) {
       (r.fuDone ? " (sudah " + r.fuDone + ")" : "") +
       " | dicatat " +
       ld(r.waktu) +
-      (r.catatan ? " | " + pendek(r.catatan, 80) : "");
-    if (used + line.length > 12500) break;
+      (r.catatan ? " | " + pendek(r.catatan, 75) : "");
+    if (used + line.length > 13000) break;
     L.push(line);
     used += line.length + 1;
     n++;
@@ -3882,7 +4294,7 @@ async function aiKirim(teks) {
   }
 }
 
-const aiBerat = (t) => /rangkum|ringkas|kroscek|kualitas|laporan|rencana|prioritas|bermasalah|analisis|tren/i.test(t);
+const aiBerat = (t) => /rangkum|ringkas|kroscek|kualitas|laporan|rencana|prioritas|bermasalah|analisis|tren|prospek|perhatian|macet/i.test(t);
 const AI_PREF = "keliling_ai_pref_v1";
 const aiPref = () => {
   try { return localStorage.getItem(AI_PREF) || ""; } catch (e) { return ""; }
@@ -3978,6 +4390,8 @@ function aiDraw() {
       <button type="button" class="btn-s sm ai-ico" data-ai="copy" data-i="${i}" title="Salin" aria-label="Salin"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
       ${x.j && x.j.aksi ? (x.done ? `<button type="button" class="btn-s sm" disabled>Aksi sudah dijalankan</button>` : `<button type="button" class="sm" data-ai="aksi" data-i="${i}">Jalankan ${x.j.aksi.length} aksi</button>`) : x.j && x.j.massal ? (x.done ? `<button type="button" class="btn-s sm" disabled>Sudah diterapkan</button>` : `<button type="button" class="sm" data-ai="massal" data-i="${i}">Terapkan ${x.j.massal.length} catatan</button>`) : x.j && !(x.ids && x.ids.length > 1) && (x.j.catatan != null || x.j.status || x.j.estimasi != null) ? `<button type="button" class="sm" data-ai="pakai" data-i="${i}">Pakai ini</button>` : ""}
       ${c && c.hp ? `<button type="button" class="btn-s sm" data-ai="wa" data-i="${i}">Buka WA</button>` : ""}
+      ${c && c.lat != null && c.lng != null ? `<button type="button" class="btn-s sm" data-ai="peta" data-i="${i}">Lihat di Peta</button>` : ""}
+      ${c && (c.status === "SPK" || sOf(c.id).length || kOf(c.id).length) ? `<button type="button" class="btn-s sm" data-ai="detail" data-i="${i}">Buka Supplier</button>` : ""}
     </div></div>`;
     })
     .join("");
@@ -4145,6 +4559,16 @@ $("aiLog").onclick = (e) => {
     else if (b.dataset.ai === "massal") aiTerapkan(x, b);
   else if (b.dataset.ai === "aksi") aiJalankan(x, b);
   else if (b.dataset.ai === "wa") aiBukaWa(x);
+  else if (b.dataset.ai === "peta") {
+    const c = x.ids && x.ids.length === 1 ? D.find((d) => d.id === x.ids[0]) : null;
+    if (c) openOnMap(c.id);
+  } else if (b.dataset.ai === "detail") {
+    const c = x.ids && x.ids.length === 1 ? D.find((d) => d.id === x.ids[0]) : null;
+    if (c) {
+      detailId = c.id;
+      showView("detail");
+    }
+  }
 };
 $("aiChips").onclick = (e) => {
   const b = e.target.closest("[data-t]");

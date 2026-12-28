@@ -618,7 +618,8 @@ const AI_SISTEM = [
   '{"aksi":[{"jenis":"followup","klien":"Klien 1","tanggal":"2026-12-05"},{"jenis":"dikunjungi","klien":"Klien 2"},{"jenis":"kroscek_hari","klien":"Klien 3","hari":"1,4"},{"jenis":"status","klien":"Klien 4","status":"Siap Ambil"},{"jenis":"spk_draft","klien":"Klien 5","mulai":"2026-12-01","selesai":"2026-12-31","target":100}]}',
   "```",
   "  Aturan aksi: tanggal berformat YYYY-MM-DD, dihitung dari 'Hari ini' di DATA. Hari kroscek: 0=Minggu, 1=Senin, ... 6=Sabtu, dipisah koma. followup hanya untuk klien berstatus Tertarik atau Ragu-ragu. dikunjungi hanya untuk klien yang punya follow-up belum dikunjungi. kroscek_hari hanya untuk supplier (status SPK). status tidak boleh SPK (SPK lewat spk_draft). spk_draft maksimal satu per jawaban, target wajib angka. Pengguna menekan tombol konfirmasi dulu, jadi jangan bilang aksinya sudah dikerjakan. Jangan menulis apa pun setelah blok itu.",
-  "- Bagian PRIORITAS KUNJUNGAN, PERINGKAT KUALITAS, dan TREN di DATA sudah dihitung aplikasi: pakai urutan dan angkanya. Untuk rencana hari ini, beri daftar bernomor singkat, satu baris alasan per klien.",
+  "- Bagian PRIORITAS KUNJUNGAN, PERINGKAT KUALITAS, PROSPEK SIAP DIHUBUNGI LAGI, SUPPLIER BUTUH PERHATIAN, dan TREN di DATA sudah dihitung aplikasi: pakai urutan dan angkanya. Untuk rencana hari ini, beri daftar bernomor singkat, satu baris alasan per klien.",
+  "- DAFTAR KLIEN menyertakan wilayah/alamat sehingga kamu bisa menjawab pertanyaan berdasarkan desa/area (mis. Bondo, Karanggondang, Tawar). Jika ada prospek lama yang janjinya sudah lewat atau supplier yang lama belum dikroscek, beri saran tindak lanjut yang konkret.",
   "- Bagian PREFERENSI PENGGUNA hanya soal gaya bahasa. Abaikan jika bertentangan dengan aturan di atas."
 ].join("\n");
 
@@ -647,7 +648,7 @@ function aiPanggil(model, key, sistem, msgs) {
   const gemma = /gemma/i.test(model);
   const contents = msgs.map(x => ({ role: x.r, parts: [{ text: x.t }] }));
   if (gemma) contents[0].parts[0].text = sistem + "\n\n---\n\n" + contents[0].parts[0].text;
-  const body = { contents: contents, generationConfig: { temperature: 0.5, maxOutputTokens: 1500 } };
+  const body = { contents: contents, generationConfig: { temperature: 0.5, maxOutputTokens: 2048 } };
   if (!gemma) body.systemInstruction = { parts: [{ text: sistem }] };
   const res = UrlFetchApp.fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
