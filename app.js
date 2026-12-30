@@ -2,7 +2,7 @@
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx7BaH87ogbbpuKYctBx8k1lRjJd1yFM0SttL2hPoiqEj7y7mX90tNCidWPRY6lZl4v/exec";
 
 const STATUS = ["Menolak","Ragu-ragu","Tertarik","Siap Ambil","SPK"];
-const COL = {"Menolak":"#e11d48","Ragu-ragu":"#d97706","Tertarik":"#0284c7","Siap Ambil":"#059669","SPK":"#4f46e5"};
+const COL = {"Menolak":"#c83e37","Ragu-ragu":"#b7791f","Tertarik":"#2c6e8a","Siap Ambil":"#1e6b4b","SPK":"#d94e1f"};
 const KROSCEK_CHIPS = ["Komponen", "Papan komponen", "Gambangan", "Proses rakit", "Siap cek", "Lanjut kekurangan", "Sudah diambil"];
 const HINT = {"Menolak":"Tidak mau.","Ragu-ragu":"Masih pikir-pikir.","Tertarik":"Mau, tapi belum berani ambil. Menunggu konfirmasi perajin.","Siap Ambil":"Sudah pasti, tinggal diambil.","SPK":"Sudah ambil / sudah SPK."};
 const NEXT = {"Tertarik":"Siap Ambil","Siap Ambil":"SPK"};
@@ -2295,10 +2295,10 @@ function renderMap() {
         ];
         if (latlngs.length >= 2) {
           L.polyline(latlngs, {
-            color: "#4f46e5",
+            color: "#d94e1f",
             weight: 3.5,
-            opacity: 0.9,
-            dashArray: "8 6",
+            opacity: 0.92,
+            dashArray: "7 6",
           }).addTo(mapRouteLayer);
         }
         routePts.forEach((r, idx) => {
