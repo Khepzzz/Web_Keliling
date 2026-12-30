@@ -597,7 +597,13 @@ label {
 .rec-top {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  flex-wrap: wrap;
+  gap: 8px 11px;
+}
+/* Badge panjang turun ke baris sendiri agar nama tidak terjepit */
+.rec-top > .badge { border-radius: 10px; }
+@media (max-width: 760px) {
+  .rec-top > .badge { flex: 1 1 100%; }
 }
 .rec-av {
   width: 38px;
@@ -621,7 +627,7 @@ label {
   border-radius: 13px;
   font-size: 0.96rem;
 }
-.rec-head-info { flex: 1; min-width: 0; }
+.rec-head-info { flex: 1 1 150px; min-width: 0; }
 .rec-head-info b {
   display: block;
   font-size: 0.98rem;
@@ -1067,6 +1073,8 @@ dialog::backdrop { background: rgba(9, 13, 22, 0.62); backdrop-filter: blur(5px)
 .auth-brand h2 { margin: 0; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
 .auth-sub { margin: 6px 0 0; font-size: 0.84rem; color: var(--muted); }
 .auth-body label { margin-top: 0; }
+.auth-body #loginBtn { margin-top: 16px; height: 44px; }
+.auth-body .err { margin: 10px 0 0; }
 .pw-box { position: relative; display: flex; align-items: center; margin-top: 6px; }
 .pw-icon { position: absolute; left: 13px; color: var(--muted); pointer-events: none; display: flex; }
 .pw-icon svg { width: 18px; height: 18px; }
