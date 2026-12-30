@@ -538,7 +538,7 @@ function stampFoto(c, s) {
 
 const photoHtml = (
   p,
-) => `<div class="btn-row"><button type="button" class="btn-s" id="${p}cam">Ambil foto</button><button type="button" class="btn-s" id="${p}gal">Dari galeri</button></div>
+) => `<div class="photo-btns"><button type="button" class="btn-s sm" id="${p}cam"><svg class="ico" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Ambil foto</button><button type="button" class="btn-s sm" id="${p}gal"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>Dari galeri</button></div>
 <input type="file" accept="image/*" capture="environment" id="${p}fc" class="hidden"><input type="file" accept="image/*" multiple id="${p}fg" class="hidden"><div class="th" id="${p}prev"></div>`;
 function initPhotos(p, initial = [], ctx = null) {
   let list = initial.map((x) => (typeof x === "string" ? { id: x } : x));
@@ -1196,17 +1196,32 @@ const jadwalTxt = (j) =>
       : `Tiap ${j.hari.map((h) => HARI[h]).join(", ")} · berikutnya ${fmtDay(j.next)}`;
 
 // ---------- Tampilan ----------
+const initials = (nama) => {
+  const parts = String(nama || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return "?";
+  const honor = /^(pak|bu|ibu|bpk|bapak|mas|mbak|mba|bang|kang|toko|ud|cv|pt|hj|h)\.?$/i;
+  const core = parts.length > 1 && honor.test(parts[0]) ? parts.slice(1) : parts;
+  return (
+    core.length >= 2
+      ? core[0][0] + core[1][0]
+      : core[0].slice(0, 2)
+  ).toUpperCase();
+};
+
 const hpCell = (hp) => {
   const t = String(hp ?? "").replace(/^'/, "");
   let n = t.replace(/\D/g, "");
   if (!n) return "";
   n = n.startsWith("0") ? "62" + n.slice(1) : n.startsWith("8") ? "62" + n : n;
-  return `<span class="hpw"><span class="hp">${esc(t)}</span><a class="abtn wb" href="https://wa.me/${n}" target="_blank" rel="noopener">Chat WA</a></span>`;
+  return `<span class="hpw"><span class="hp"><svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.86 19.86 0 0 1 3.09 4.18 2 2 0 0 1 5.07 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L9.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>${esc(t)}</span><a class="abtn wb" href="https://wa.me/${n}" target="_blank" rel="noopener">Chat WA</a></span>`;
 };
 const mapBtns = (r) => {
   const u = mapUrl(r);
   if (!u) return "";
-  return `<span class="hpw"><a class="abtn" href="${esc(u)}" target="_blank" rel="noopener">Buka di Maps</a><button type="button" class="btn-s sm" data-act="shareloc" data-id="${esc(r.id)}">Bagikan ke WA</button></span>`;
+  return `<span class="hpw"><a class="abtn" href="${esc(u)}" target="_blank" rel="noopener"><svg class="ico" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Maps</a><button type="button" class="abtn abtn-btn" data-act="shareloc" data-id="${esc(r.id)}">Bagikan WA</button></span>`;
 };
 
 const mapMini = (r) => {
@@ -1216,22 +1231,41 @@ const mapMini = (r) => {
     : "";
 };
 
-const card = (r) => `<div class="rec" style="--c:${COL[r.status]}">
-  <div class="rh"><b>${esc(r.nama)}</b>${badge(r.status)}</div>
-  <div class="muted">${fmtTime(r.waktu)}${r.alamat ? " · " + esc(r.alamat) : ""}</div>
-  <div class="rl">${hpCell(r.hp)}${mapBtns(r)}</div>
-  ${r.estimasi && r.estimasi !== "-" ? `<div>Estimasi/minggu: ${esc(r.estimasi)}</div>` : ""}
-  ${r.fu ? `<div>Follow-up: ${fmtDay(r.fu)}${r.fuDone ? ` · <b>sudah dikunjungi ${fmtDay(r.fuDone)}</b>` : ""}</div>` : ""}
-  ${r.catatan ? `<div class="note">${esc(r.catatan)}</div>` : ""}
-  ${thumbs(r.foto)}
-  <div class="acts">
-    ${FU_ST.includes(r.status) && r.fu && !r.fuDone ? `<button class="sm" data-act="fudone" data-id="${esc(r.id)}">Sudah dikunjungi</button>` : ""}
-    ${r.fuDone ? `<button class="btn-s sm" data-act="fuundo" data-id="${esc(r.id)}">Batalkan dikunjungi</button>` : ""}
-    ${NEXT[r.status] ? `<button class="sm" data-act="promote" data-id="${esc(r.id)}">${NEXT_LABEL[r.status]}</button>` : ""}
-    ${r.status === "SPK" ? `<button class="sm" data-act="detail" data-id="${esc(r.id)}">Buka halaman supplier</button>` : sOf(r.id).length || kOf(r.id).length ? `<button class="btn-s sm" data-act="detail" data-id="${esc(r.id)}">Riwayat SPK (${sOf(r.id).length})</button>` : ""}
-    <button class="btn-s sm" data-act="edit" data-id="${esc(r.id)}">Edit</button>
-    <button class="btn-d sm" data-act="del" data-id="${esc(r.id)}">Hapus</button>
+const card = (r) => {
+  const contactHtml = `${hpCell(r.hp)}${mapBtns(r)}`;
+  const hasEst = r.estimasi && r.estimasi !== "-";
+  const hasFu = Boolean(r.fu);
+  return `<div class="rec" style="--c:${COL[r.status]}">
+  <div class="rec-top">
+    <div class="rec-av">${esc(initials(r.nama))}</div>
+    <div class="rec-head-info">
+      <b>${esc(r.nama)}</b>
+      <div class="muted">${fmtTime(r.waktu)}${r.alamat ? " · " + esc(r.alamat) : ""}</div>
+    </div>
+    ${badge(r.status)}
+  </div>
+  <div class="rec-body">
+    ${contactHtml ? `<div class="rl">${contactHtml}</div>` : ""}
+    ${hasEst || hasFu ? `<div class="meta-tags">
+      ${hasEst ? `<span class="info-tag">Est/minggu: <b>${esc(r.estimasi)}</b></span>` : ""}
+      ${hasFu ? `<span class="info-tag${r.fuDone ? " ok" : r.fu < todayStr() ? " warn" : ""}">Follow-up: <b>${fmtDay(r.fu)}</b>${r.fuDone ? ` · dikunjungi ${fmtDay(r.fuDone)}` : ""}</span>` : ""}
+    </div>` : ""}
+    ${r.catatan ? `<div class="note">${esc(r.catatan)}</div>` : ""}
+    ${thumbs(r.foto)}
+  </div>
+  <div class="rec-foot">
+    <div class="acts-main">
+      ${FU_ST.includes(r.status) && r.fu && !r.fuDone ? `<button class="sm" data-act="fudone" data-id="${esc(r.id)}">Sudah dikunjungi</button>` : ""}
+      ${r.fuDone ? `<button class="btn-s sm" data-act="fuundo" data-id="${esc(r.id)}">Batalkan dikunjungi</button>` : ""}
+      ${NEXT[r.status] ? `<button class="sm" data-act="promote" data-id="${esc(r.id)}">${NEXT_LABEL[r.status]}</button>` : ""}
+      ${r.status === "SPK" ? `<button class="sm" data-act="detail" data-id="${esc(r.id)}">Halaman supplier</button>` : sOf(r.id).length || kOf(r.id).length ? `<button class="btn-s sm" data-act="detail" data-id="${esc(r.id)}">Riwayat SPK (${sOf(r.id).length})</button>` : ""}
+    </div>
+    <div class="acts-util">
+      <button class="btn-s sm" data-act="edit" data-id="${esc(r.id)}">Edit</button>
+      <button class="btn-d sm" data-act="del" data-id="${esc(r.id)}">Hapus</button>
+    </div>
   </div></div>`;
+};
 
 function inPeriod(rows) {
   const d = +$("period").value;
@@ -1311,10 +1345,10 @@ function renderDash() {
   const rows = inPeriod(D),
     cnt = (s) => rows.filter((r) => r.status === s).length;
   $("stats").innerHTML =
-    `<div class="stat go" data-go="riwayat"><span class="muted">Total klien</span><b>${rows.length}</b><small class="muted">${esc($("period").selectedOptions[0].textContent)}</small></div>` +
+    `<div class="stat go" data-go="riwayat"><div class="stat-top"><span class="stat-lbl">Total Klien</span></div><b>${rows.length}</b><small class="muted">${esc($("period").selectedOptions[0].textContent)}</small></div>` +
     STATUS.map(
       (s) =>
-        `<div class="stat go" data-go="riwayat" data-st="${s}" style="--c:${COL[s]}"><span class="muted">${s}</span><b>${cnt(s)}</b><small class="muted">${rows.length ? Math.round((cnt(s) / rows.length) * 100) : 0}%</small></div>`,
+        `<div class="stat go" data-go="riwayat" data-st="${s}" style="--c:${COL[s]}"><div class="stat-top"><span class="stat-lbl"><i class="stat-dot"></i>${s}</span><span class="stat-pct">${rows.length ? Math.round((cnt(s) / rows.length) * 100) : 0}%</span></div><b>${cnt(s)}</b><small class="muted">dari ${rows.length} klien</small></div>`,
     ).join("");
   $("barStatus").innerHTML =
     `<div class="seg">${STATUS.filter((s) => cnt(s) > 0)
@@ -1484,7 +1518,7 @@ function renderDash() {
       fu
         .map(
           (r) =>
-            `<div class="li go" data-go="riwayat" data-q="${esc(r.nama)}"><span class="li-main"><b>${esc(r.nama)}</b><span class="muted">${fmtDay(r.fu)}${r.fu < today ? " · terlambat" : ""}${jarakInfo(r)}</span>${badge(r.status)}</span><span class="li-acts">${mapMini(r)}<button class="sm" data-act="fudone" data-id="${esc(r.id)}">Sudah</button></span></div>`,
+            `<div class="li go" data-go="riwayat" data-q="${esc(r.nama)}"><span class="li-av" style="--c:${COL[r.status]}">${esc(initials(r.nama))}</span><span class="li-main"><b>${esc(r.nama)}</b><span class="muted">${fmtDay(r.fu)}${r.fu < today ? " · <span class='txt-warn'>terlambat</span>" : ""}${jarakInfo(r)}</span></span><span class="li-acts">${badge(r.status)}${mapMini(r)}<button class="sm" data-act="fudone" data-id="${esc(r.id)}">Sudah</button></span></div>`,
         )
         .join("") +
       (fuAll.length > 6
@@ -1502,7 +1536,7 @@ function renderDash() {
       jk
         .map(
           (x) =>
-            `<div class="li go" data-go="detail" data-id="${esc(x.r.id)}"><span><b>${esc(x.r.nama)}</b><br><span class="muted">${jadwalTxt(x.j)}${x.j.hari.length ? ` · minggu ini ${x.j.minggu} dari ${x.j.hari.length}` : ""}${jarakInfo(x.r)}</span></span><span>${x.j.hari.length ? `<span class="badge" style="--c:#c98400">Hari ini</span>` : `<span class="badge" style="--c:#5d6f75">Atur hari</span>`} ${mapMini(x.r)}</span></div>`,
+            `<div class="li go" data-go="detail" data-id="${esc(x.r.id)}"><span class="li-av" style="--c:${COL.SPK}">${esc(initials(x.r.nama))}</span><span class="li-main"><b>${esc(x.r.nama)}</b><span class="muted">${jadwalTxt(x.j)}${x.j.hari.length ? ` · minggu ini ${x.j.minggu}/${x.j.hari.length}` : ""}${jarakInfo(x.r)}</span></span><span class="li-acts">${x.j.hari.length ? `<span class="badge" style="--c:#c98400">Hari ini</span>` : `<span class="badge" style="--c:#5d6f75">Atur hari</span>`}${mapMini(x.r)}</span></div>`,
         )
         .join("")
     : `<p class="muted">Tidak ada kroscek yang harus dilakukan hari ini.</p>`;
@@ -1516,7 +1550,7 @@ function renderDash() {
     ? due
         .map(
           (x) =>
-            `<div class="li go" data-go="detail" data-id="${esc(x.r.id)}"><span><b>${esc(x.r.nama)}</b><br><span class="muted">${x.i.txt}</span></span><button class="sm" data-act="spknew" data-id="${esc(x.r.id)}">SPK baru</button></div>`,
+            `<div class="li go" data-go="detail" data-id="${esc(x.r.id)}"><span class="li-av" style="--c:${x.i.d < 0 ? "#e11d48" : "#d97706"}">${esc(initials(x.r.nama))}</span><span class="li-main"><b>${esc(x.r.nama)}</b><span class="muted">${x.i.txt}</span></span><span class="li-acts"><button class="sm" data-act="spknew" data-id="${esc(x.r.id)}">SPK baru</button></span></div>`,
         )
         .join("")
     : `<p class="muted">Tidak ada SPK yang jatuh tempo dalam 14 hari.</p>`;
@@ -1524,7 +1558,7 @@ function renderDash() {
     D.slice(0, 6)
       .map(
         (r) =>
-          `<div class="li go" data-go="riwayat" data-q="${esc(r.nama)}"><span><b>${esc(r.nama)}</b><br><span class="muted">${fmtTime(r.waktu)}</span></span>${badge(r.status)}</div>`,
+          `<div class="li go" data-go="riwayat" data-q="${esc(r.nama)}"><span class="li-av" style="--c:${COL[r.status]}">${esc(initials(r.nama))}</span><span class="li-main"><b>${esc(r.nama)}</b><span class="muted">${fmtTime(r.waktu)}${r.alamat ? " · " + esc(r.alamat) : ""}</span></span><span class="li-acts">${badge(r.status)}</span></div>`,
       )
       .join("") || `<p class="muted">Belum ada data.</p>`;
   const setCnt = (id, n) => {
@@ -1591,7 +1625,7 @@ function renderRiwayat() {
   $("list").innerHTML =
     (loaded ? "" : statusBox()) ||
     slice.map(card).join("") ||
-    `<div class="card muted" style="text-align:center">${D.length ? "Tidak ada data yang cocok dengan filter." : "Belum ada data. Mulai dari menu Input."}</div>`;
+    `<div class="card muted full-span" style="text-align:center">${D.length ? "Tidak ada data yang cocok dengan filter." : "Belum ada data. Mulai dari menu Input."}</div>`;
   $("count").textContent = rows.length
     ? `Menampilkan ${s + 1}-${s + slice.length} dari ${rows.length} data`
     : "";
@@ -1681,7 +1715,7 @@ function renderSpk() {
   const rows = spkFiltered();
   if ($("spkHeadMeta")) {
     const totSup = D.filter((r) => r.status === "SPK").length;
-    $("spkHeadMeta").textContent = `${totSup} supplier · ${S.length} SPK`;
+    $("spkHeadMeta").textContent = `${totSup} supplier aktif · ${S.length} total SPK`;
   }
   $("spkList").innerHTML =
     (loaded ? "" : statusBox()) ||
@@ -1690,18 +1724,19 @@ function renderSpk() {
         const i = spkInfo(r.id),
           c = i
             ? i.done
-              ? "#1b7a4b"
+              ? "#059669"
               : i.d < 0
-                ? "#b3372f"
+                ? "#e11d48"
                 : i.d <= 7
-                  ? "#c98400"
-                  : "#1b7a4b"
+                  ? "#d97706"
+                  : "#059669"
             : "";
         const q = kualitasSupplier(r.id);
         const progPct =
           i && i.h.target > 0
             ? Math.min(100, Math.round((i.h.terangkut / i.h.target) * 100))
             : 0;
+        const contactHtml = `${hpCell(r.hp)}${mapBtns(r)}`;
         const progHtml =
           i && i.h.target > 0
             ? `<div class="prog-box">
@@ -1714,7 +1749,7 @@ function renderSpk() {
             : "";
         const qHtml = q
           ? `<div class="quality-box">
-    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">
+    <div class="prog-head">
       <span><b>Kualitas Pengecekan:</b> ${q.pLolos}% Lolos</span>
       <span class="muted">${q.totalBelum > 0 ? `${q.totalBelum} pcs pernah perlu perbaikan` : "Semua langsung lolos"}</span>
     </div>
@@ -1725,16 +1760,31 @@ function renderSpk() {
   </div>`
           : "";
         return `<div class="rec" style="--c:${COL.SPK}">
-    <div class="rh"><b>${esc(r.nama)}</b>${i ? `<span class="badge" style="--c:${c}">${i.txt}</span>` : `<span class="muted">Data SPK belum diisi</span>`}</div>
-    <div class="rl">${hpCell(r.hp)}${mapBtns(r)}</div>
-    ${r.alamat ? `<div class="muted">${esc(r.alamat)}</div>` : ""}
-    <div class="muted">${sOf(r.id).length} SPK · ${K.filter((k) => k.sid === r.id).length} laporan kroscek</div>
-    ${progHtml}
-    ${qHtml}
-    <div class="acts">${!i || i.done ? `<button class="sm" data-act="spknew" data-id="${esc(r.id)}">${i ? "SPK baru" : "Isi data SPK"}</button>` : ""}<button class="sm" data-act="detail" data-id="${esc(r.id)}">Buka halaman supplier</button></div></div>`;
+    <div class="rec-top">
+      <div class="rec-av">${esc(initials(r.nama))}</div>
+      <div class="rec-head-info">
+        <b>${esc(r.nama)}</b>
+        <div class="muted">${r.alamat ? esc(r.alamat) + " · " : ""}${sOf(r.id).length} SPK · ${K.filter((k) => k.sid === r.id).length} kroscek</div>
+      </div>
+      ${i ? `<span class="badge" style="--c:${c}">${i.txt}</span>` : `<span class="muted">Data SPK belum diisi</span>`}
+    </div>
+    <div class="rec-body">
+      ${contactHtml ? `<div class="rl">${contactHtml}</div>` : ""}
+      ${progHtml}
+      ${qHtml}
+    </div>
+    <div class="rec-foot">
+      <div class="acts-main">
+        <button class="sm" data-act="detail" data-id="${esc(r.id)}">Buka halaman supplier</button>
+        ${!i || i.done ? `<button class="btn-s sm" data-act="spknew" data-id="${esc(r.id)}">${i ? "+ SPK baru" : "Isi data SPK"}</button>` : ""}
+      </div>
+      <div class="acts-util">
+        <button class="btn-s sm" data-act="edit" data-id="${esc(r.id)}">Edit</button>
+      </div>
+    </div></div>`;
       })
       .join("") ||
-    `<div class="card muted" style="text-align:center">Belum ada supplier SPK. Naikkan klien berstatus Siap Ambil lewat tombol "Jadikan SPK".</div>`;
+    `<div class="card muted full-span" style="text-align:center">Belum ada supplier SPK. Naikkan klien berstatus Siap Ambil lewat tombol "Jadikan SPK".</div>`;
 }
 
 // ---------- Detail supplier, SPK, pengambilan, kroscek ----------
@@ -1752,7 +1802,16 @@ const evTxt = (a) => {
 
 const kroscekItem = (k) => {
   const isDraft = String(k.id).startsWith("draft_k_");
-  return `<div class="rec" style="--c:${COL.SPK}"> <div class="rh" style="flex-wrap:wrap"><b>${fmtDay(k.waktu)}${isDraft ? ' <span class="badge" style="--c:#c98400">Menunggu sinyal</span>' : ""}</b><span class="acts" style="margin:0">${isDraft ? "" : `<button class="btn-s sm" data-act="sharek" data-id="${esc(k.id)}">Bagikan ke WA</button>${k.foto.length ? `<button class="btn-s sm" data-act="kfoto" data-id="${esc(k.id)}">Unduh semua foto (${k.foto.length})</button>` : ""}<button class="btn-s sm" data-act="editk" data-id="${esc(k.id)}">Edit</button><button class="btn-d sm" data-act="delk" data-id="${esc(k.id)}">Hapus</button>`}</span></div>
+  return `<div class="rec kroscek-card" style="--c:${COL.SPK}">
+  <div class="rh">
+    <b>${fmtDay(k.waktu)}${isDraft ? ' <span class="badge" style="--c:#d97706">Menunggu sinyal</span>' : ""}</b>
+    ${isDraft ? "" : `<div class="acts-inline">
+      <button class="btn-s sm" data-act="sharek" data-id="${esc(k.id)}">Bagikan WA</button>
+      ${k.foto.length ? `<button class="btn-s sm" data-act="kfoto" data-id="${esc(k.id)}">Unduh foto (${k.foto.length})</button>` : ""}
+      <button class="btn-s sm" data-act="editk" data-id="${esc(k.id)}">Edit</button>
+      <button class="btn-d sm" data-act="delk" data-id="${esc(k.id)}">Hapus</button>
+    </div>`}
+  </div>
   ${k.catatan ? `<div class="note">${esc(k.catatan)}</div>` : ""}${thumbs(k.foto, !isDraft)}</div>`;
 };
 
@@ -1761,42 +1820,63 @@ const evHtml = (s) =>
     .slice()
     .sort((a, b) => b.tgl.localeCompare(a.tgl))
     .map(
-      (a) =>
-        `<div class="ev"><span>${fmtDay(a.tgl)} · <b>${evTxt(a)}</b>${a.catatan ? `<br><span class="muted">${esc(a.catatan)}</span>` : ""}</span><span class="ev-acts"><button class="btn-s sm" data-act="ambiledit" data-id="${esc(a.id)}">Edit</button><button class="btn-d sm" data-act="ambildel" data-id="${esc(a.id)}">Hapus</button></span></div>`,
+      (a) => {
+        const b = belumOf(a);
+        return `<div class="ev">
+          <div class="ev-main">
+            <div class="ev-title"><span class="ev-date">${fmtDay(a.tgl)}</span><span class="ev-chip ok">Diambil ${a.diambil} pcs</span>${b > 0 ? `<span class="ev-chip warn">Perbaikan ${b} pcs</span>` : ""}</div>
+            ${a.catatan ? `<div class="muted ev-note">${esc(a.catatan)}</div>` : ""}
+          </div>
+          <div class="ev-acts"><button class="btn-s sm" data-act="ambiledit" data-id="${esc(a.id)}">Edit</button><button class="btn-d sm" data-act="ambildel" data-id="${esc(a.id)}">Hapus</button></div>
+        </div>`;
+      },
     )
     .join("");
 
 const sgHtml = (h) =>
   h.target
-    ? `<div class="sg"><div>Target<b>${h.target}</b></div><div>Sudah dikirim<b>${h.terangkut}</b></div><div>Sisa target<b>${h.sisa}</b></div></div>`
-    : `<p class="muted">Target belum diisi. Tekan Edit untuk mengisi target.</p>`;
+    ? `<div class="sg"><div><span>Target SPK</span><b>${h.target}</b><small>pcs</small></div><div class="sg-ok"><span>Sudah dikirim</span><b>${h.terangkut}</b><small>${Math.min(100, Math.round((h.terangkut / h.target) * 100))}% selesai</small></div><div class="sg-rem"><span>Sisa target</span><b>${h.sisa}</b><small>pcs tersisa</small></div></div>`
+    : `<p class="muted">Target belum diisi. Tekan Edit SPK untuk mengisi target.</p>`;
 
 const spkBd = (s, h) => {
   const last = spkInfo(s.sid)?.s;
   if (h.selesai || (s !== last && !h.target))
-    return `<span class="badge" style="--c:#1b7a4b">Selesai</span>`;
+    return `<span class="badge" style="--c:#059669">Selesai</span>`;
   const d = dayDiff(todayStr(), s.selesai);
   return d < 0
-    ? `<span class="badge" style="--c:#b3372f">Terlambat ${-d} hari</span>`
-    : `<span class="badge" style="--c:#c98400">${d === 0 ? "Berakhir hari ini" : "Sisa " + d + " hari"}</span>`;
+    ? `<span class="badge" style="--c:#e11d48">Terlambat ${-d} hari</span>`
+    : `<span class="badge" style="--c:#d97706">${d === 0 ? "Berakhir hari ini" : "Sisa " + d + " hari"}</span>`;
 };
 
 function spkSection(r) {
   const L = sOf(r.id);
   return (
-    `<div class="card"><div class="rh"><h2 style="margin:0">Riwayat SPK (${L.length})</h2><button class="sm" data-act="spknew" data-id="${esc(r.id)}">+ SPK baru</button></div>` +
+    `<div class="card"><div class="card-h"><div><h2>Riwayat SPK (${L.length})</h2><span class="muted">Daftar kontrak produksi &amp; progres pengiriman</span></div><button class="sm" data-act="spknew" data-id="${esc(r.id)}">+ SPK baru</button></div>` +
     (L.map((s, i) => {
       const h = hitung(s),
-        nk = kOfSpk(s.id).length;
+        nk = kOfSpk(s.id).length,
+        pct = h.target > 0 ? Math.min(100, Math.round((h.terangkut / h.target) * 100)) : 0;
       return `<div class="spkb">
-      <div class="rh"><b>SPK ke-${i + 1}</b>${spkBd(s, h)}</div>
-      <div class="muted">${fmtDay(s.mulai)} - ${fmtDay(s.selesai)}${s.jumlah ? " · " + esc(s.jumlah) : ""}${s.catatan ? " · " + esc(s.catatan) : ""}</div>
+      <div class="rh">
+        <div>
+          <b>SPK ke-${i + 1}</b>
+          <div class="muted">${fmtDay(s.mulai)} – ${fmtDay(s.selesai)}${s.jumlah ? " · " + esc(s.jumlah) : ""}${s.catatan ? " · " + esc(s.catatan) : ""}</div>
+        </div>
+        ${spkBd(s, h)}
+      </div>
       ${sgHtml(h)}
-      <div class="acts"><button class="sm" data-act="spkopen" data-id="${esc(s.id)}">Buka kroscek (${nk})</button>
-        <button class="sm" data-act="ambilnew" data-id="${esc(s.id)}">+ Pengambilan</button>
-        ${h.selesai ? `<button class="sm" data-act="spknew" data-id="${esc(r.id)}">SPK baru</button>` : ""}
-        <button class="btn-s sm" data-act="spkedit" data-id="${esc(s.id)}">Edit</button>
-        ${h.n || nk ? `<span class="muted">Sudah ada pengambilan/kroscek, tidak bisa dihapus</span>` : `<button class="btn-d sm" data-act="spkdel" data-id="${esc(s.id)}">Hapus</button>`}</div></div>`;
+      ${h.target > 0 ? `<div class="prog-track" style="margin-top:2px"><div class="prog-fill${h.sisa === 0 ? " done" : ""}" style="width:${pct}%"></div></div>` : ""}
+      <div class="rec-foot spkb-foot">
+        <div class="acts-main">
+          <button class="sm" data-act="spkopen" data-id="${esc(s.id)}">Buka SPK &amp; Kroscek (${nk})</button>
+          <button class="btn-s sm" data-act="ambilnew" data-id="${esc(s.id)}">+ Pengambilan (${h.n})</button>
+          ${h.selesai ? `<button class="btn-s sm" data-act="spknew" data-id="${esc(r.id)}">+ SPK baru</button>` : ""}
+        </div>
+        <div class="acts-util">
+          <button class="btn-s sm" data-act="spkedit" data-id="${esc(s.id)}">Edit</button>
+          ${h.n || nk ? "" : `<button class="btn-d sm" data-act="spkdel" data-id="${esc(s.id)}">Hapus</button>`}
+        </div>
+      </div></div>`;
     }).join("") || `<p class="muted">Belum ada data SPK.</p>`) +
     `</div>`
   );
@@ -1805,15 +1885,15 @@ function jadwalSection(r) {
   const j = jadwalK(r);
   if (!j)
     return `<div class="card"><h2>Jadwal kroscek</h2><p class="muted">Tidak ada SPK yang sedang berjalan.</p></div>`;
-  const info = `<p class="muted">${jadwalTxt(j)}${j.hari.length ? ` · minggu ini ${j.minggu} dari ${j.hari.length}` : ""}</p>`;
+  const info = `<p class="muted" style="margin:0 0 10px">${jadwalTxt(j)}${j.hari.length ? ` · minggu ini ${j.minggu} dari ${j.hari.length}` : ""}</p>`;
   if (!(kjEdit && kjEdit.id === r.id))
-    return `<div class="card"><h2>Jadwal kroscek</h2>${info}
-    ${j.hari.length ? `<div class="chips">${j.hari.map((i) => `<span class="chip on ro">${HARI[i]}</span>`).join("")}</div>` : ""}
-    <div class="btn-row"><button class="btn-s" data-act="kjedit" data-id="${esc(r.id)}">${j.hari.length ? "Edit jadwal" : "Atur hari kroscek"}</button>${j.hari.length ? `<button class="btn-d" data-act="kjdel" data-id="${esc(r.id)}">Hapus jadwal</button>` : ""}</div></div>`;
+    return `<div class="card"><div class="card-h"><h2>Jadwal kroscek</h2></div>${info}
+    ${j.hari.length ? `<div class="chips" style="margin-bottom:12px">${j.hari.map((i) => `<span class="chip on ro">${HARI[i]}</span>`).join("")}</div>` : ""}
+    <div class="card-acts"><button class="btn-s sm" data-act="kjedit" data-id="${esc(r.id)}">${j.hari.length ? "Edit jadwal" : "Atur hari kroscek"}</button>${j.hari.length ? `<button class="btn-d sm" data-act="kjdel" data-id="${esc(r.id)}">Hapus jadwal</button>` : ""}</div></div>`;
   return `<div class="card"><h2>Jadwal kroscek</h2>${info}
-    <label>Pilih hari kroscek (boleh lebih dari satu)</label>
-    <div class="chips" id="kjDays">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<button type="button" class="chip${kjEdit.hari.includes(i) ? " on" : ""}" data-d="${i}">${HARI[i]}</button>`).join("")}</div>
-    <div class="btn-row"><button class="btn-s" data-act="kjcancel">Batal</button><button id="kj_save">Simpan jadwal</button></div></div>`;
+    <label style="margin-top:4px">Pilih hari kroscek (boleh lebih dari satu)</label>
+    <div class="chips" id="kjDays" style="margin-bottom:12px">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<button type="button" class="chip${kjEdit.hari.includes(i) ? " on" : ""}" data-d="${i}">${HARI[i]}</button>`).join("")}</div>
+    <div class="card-acts"><button class="btn-s sm" data-act="kjcancel">Batal</button><button class="sm" id="kj_save">Simpan jadwal</button></div></div>`;
 }
 let FK = null,
   kjEdit = null;
@@ -1833,19 +1913,45 @@ function renderDetail() {
   const myTotK = mySpks.reduce((a, s) => a + hitung(s).terangkut, 0);
   const myTotS = mySpks.reduce((a, s) => a + hitung(s).sisa, 0);
   const myPct = myTotT ? Math.min(100, Math.round((myTotK / myTotT) * 100)) : 0;
+  const qSup = kualitasSupplier(r.id);
+  const contactHtml = `${hpCell(r.hp)}${mapBtns(r)}`;
   $("v-detail").innerHTML =
-    `<button class="btn-s sm" data-act="back">‹ Kembali</button>
-  <div class="card" style="margin-top:10px"><div class="rh"><h2 style="margin:0">${esc(r.nama)}</h2>${badge(r.status)}</div>
-    <p>${hpCell(r.hp)}<br>${esc(r.alamat) || "<span class='muted'>Alamat belum diisi</span>"}</p>
-    <div class="rl">${mapBtns(r)}</div>
-    ${mySpks.length && myTotT > 0 ? `<div class="prog-box" style="margin-top:10px">
-      <div class="prog-head"><span><b>Total seluruh SPK (${mySpks.length} SPK):</b> ${myTotK}/${myTotT} pcs (${myPct}%)</span><span class="muted">Sisa ${myTotS} pcs</span></div>
-      <div class="prog-track"><div class="prog-fill${myTotS === 0 ? " done" : ""}" style="width:${myPct}%"></div></div>
-    </div>` : ""}
-    <div class="btn-row"><button class="btn-s" data-act="xls" data-id="${esc(r.id)}">Unduh Excel</button><button class="btn-s" data-act="pdf" data-id="${esc(r.id)}">Unduh PDF</button></div></div>
-  ${jadwalSection(r)}
-  ${spkSection(r)}
-  ${lepas.length ? `<h2>Kroscek tanpa SPK (${lepas.length})</h2><p class="muted">Laporan lama yang dibuat sebelum kroscek dikaitkan ke SPK.</p>${lepas.map(kroscekItem).join("")}` : ""}`;
+    `<div class="detail-bar">
+      <button class="btn-s sm" data-act="back">‹ Kembali ke daftar</button>
+      <div class="head-acts">
+        <button class="btn-s sm" data-act="edit" data-id="${esc(r.id)}">Edit Profil</button>
+        <button class="btn-s sm" data-act="xls" data-id="${esc(r.id)}">Unduh Excel</button>
+        <button class="btn-s sm" data-act="pdf" data-id="${esc(r.id)}">Unduh PDF</button>
+      </div>
+    </div>
+    <div class="detail-layout">
+      <div class="detail-side">
+        <div class="card profile-card">
+          <div class="profile-head">
+            <div class="rec-av lg" style="--c:${COL[r.status]}">${esc(initials(r.nama))}</div>
+            <div class="rec-head-info">
+              <h2>${esc(r.nama)}</h2>
+              <div class="muted">${esc(r.alamat) || "Alamat belum diisi"}</div>
+            </div>
+            ${badge(r.status)}
+          </div>
+          ${contactHtml ? `<div class="rl" style="margin-top:12px">${contactHtml}</div>` : ""}
+          ${mySpks.length && myTotT > 0 ? `<div class="prog-box" style="margin-top:14px">
+            <div class="prog-head"><span><b>Total ${mySpks.length} SPK:</b> ${myTotK}/${myTotT} pcs (${myPct}%)</span><span class="muted">Sisa ${myTotS} pcs</span></div>
+            <div class="prog-track"><div class="prog-fill${myTotS === 0 ? " done" : ""}" style="width:${myPct}%"></div></div>
+          </div>` : ""}
+          ${qSup ? `<div class="quality-box" style="margin-top:8px">
+            <div class="prog-head"><span><b>Kualitas:</b> ${qSup.pLolos}% Lolos</span><span class="muted">${qSup.totalBelum > 0 ? `${qSup.totalBelum} pcs revisi` : "Langsung lolos"}</span></div>
+            <div class="quality-bar"><div class="q-lolos" style="width:${qSup.pLolos}%"></div><div class="q-svc" style="width:${qSup.pBelum}%"></div></div>
+          </div>` : ""}
+        </div>
+        ${jadwalSection(r)}
+      </div>
+      <div class="detail-main">
+        ${spkSection(r)}
+        ${lepas.length ? `<div class="card"><div class="card-h"><div><h2>Kroscek tanpa SPK (${lepas.length})</h2><span class="muted">Laporan lama sebelum kroscek dikaitkan ke SPK</span></div></div>${lepas.map(kroscekItem).join("")}</div>` : ""}
+      </div>
+    </div>`;
   if ($("kjDays"))
     $("kjDays").onclick = (e) => {
       const c = e.target.closest(".chip");
@@ -1894,7 +2000,8 @@ function renderSpkDetail() {
     ks = kOfSpk(sp.id)
       .slice()
       .sort((a, b) => b.waktu.localeCompare(a.waktu)),
-    na = ambilOf(sp.id).length;
+    na = ambilOf(sp.id).length,
+    pct = h.target > 0 ? Math.min(100, Math.round((h.terangkut / h.target) * 100)) : 0;
   const keep =
     FK && FK.spk === sp.id && $("k_cat")
       ? { cat: $("k_cat").value, tgl: $("k_tgl") ? $("k_tgl").value : todayStr(), ph: FK.items() }
@@ -1902,29 +2009,65 @@ function renderSpkDetail() {
   const showK = spkdTab === "all" || spkdTab === "kroscek";
   const showP = spkdTab === "all" || spkdTab === "ambil";
   $("v-spkd").innerHTML =
-    `<button class="btn-s sm" data-act="spkback">‹ Kembali ke supplier</button>
-  <div class="card" style="margin-top:10px"><div class="rh"><h2 style="margin:0">SPK ke-${no} · ${esc(r.nama)}</h2>${spkBd(sp, h)}</div>
-    <div class="muted">${fmtDay(sp.mulai)} - ${fmtDay(sp.selesai)}${sp.jumlah ? " · " + esc(sp.jumlah) : ""}${sp.catatan ? " · " + esc(sp.catatan) : ""}</div>
-    ${sgHtml(h)}
-    <div class="btn-row"><button class="btn-s" data-act="spkedit" data-id="${esc(sp.id)}">Edit SPK</button><button class="btn-s" data-act="sxls" data-id="${esc(sp.id)}">Unduh Excel</button><button class="btn-s" data-act="spdf" data-id="${esc(sp.id)}">Unduh PDF</button></div></div>
-  <div class="spkd-tabs" id="spkdTabs">
-    <button type="button" class="spkd-tab${spkdTab === "all" ? " on" : ""}" data-st="all">Semua</button>
-    <button type="button" class="spkd-tab${spkdTab === "kroscek" ? " on" : ""}" data-st="kroscek">Kroscek (${ks.length})</button>
-    <button type="button" class="spkd-tab${spkdTab === "ambil" ? " on" : ""}" data-st="ambil">Pengambilan (${na})</button>
-  </div>
-  <div id="spkdKSec" class="${showK ? "" : "hidden"}">
-    <div class="card"><h2>Laporan kroscek baru</h2>
-      <label for="k_tgl">Tanggal kroscek</label><input id="k_tgl" type="date" value="${esc(keep ? keep.tgl : todayStr())}">
-      <label>Foto</label>${photoHtml("k_")}
-      <label for="k_cat">Catatan cepat (1 tap)</label>
-      <div class="chips k-quick-chips" id="kQuickChips">${KROSCEK_CHIPS.map((t) => `<button type="button" class="chip" data-kq="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-      <textarea id="k_cat" rows="3" maxlength="1500" placeholder="Tap chip di atas atau tulis progres produksi..."></textarea>
-      <p class="err" id="k_err"></p><button id="k_save" style="width:100%">Simpan laporan</button></div>
-    <h2>Riwayat kroscek (${ks.length})</h2>
-    ${ks.map(kroscekItem).join("") || `<p class="muted">Belum ada laporan kroscek untuk SPK ini.</p>`}
-  </div>
-  <div id="spkdPSec" class="card ${showP ? "" : "hidden"}" style="margin-top:14px"><div class="rh"><h2 style="margin:0">Riwayat pengambilan (${na})</h2><button class="sm" data-act="ambilnew" data-id="${esc(sp.id)}">+ Pengambilan</button></div>
-    ${evHtml(sp) || `<p class="muted">Belum ada catatan pengambilan.</p>`}</div>`;
+    `<div class="detail-bar">
+      <button class="btn-s sm" data-act="spkback">‹ Kembali ke supplier</button>
+      <div class="head-acts">
+        <button class="btn-s sm" data-act="spkedit" data-id="${esc(sp.id)}">Edit SPK</button>
+        <button class="btn-s sm" data-act="sxls" data-id="${esc(sp.id)}">Unduh Excel</button>
+        <button class="btn-s sm" data-act="spdf" data-id="${esc(sp.id)}">Unduh PDF</button>
+      </div>
+    </div>
+    <div class="card spkd-hero">
+      <div class="rh">
+        <div>
+          <h2 style="margin:0">SPK ke-${no} · ${esc(r.nama)}</h2>
+          <div class="muted" style="margin-top:2px">${fmtDay(sp.mulai)} – ${fmtDay(sp.selesai)}${sp.jumlah ? " · " + esc(sp.jumlah) : ""}${sp.catatan ? " · " + esc(sp.catatan) : ""}</div>
+        </div>
+        ${spkBd(sp, h)}
+      </div>
+      <div style="margin-top:12px">${sgHtml(h)}</div>
+      ${h.target > 0 ? `<div class="hero-prog-track" style="margin:12px 0 0"><div class="hero-prog-fill" style="width:${pct}%"></div></div>` : ""}
+    </div>
+    <div class="spkd-nav-row">
+      <div class="spkd-tabs" id="spkdTabs">
+        <button type="button" class="spkd-tab${spkdTab === "all" ? " on" : ""}" data-st="all">Semua</button>
+        <button type="button" class="spkd-tab${spkdTab === "kroscek" ? " on" : ""}" data-st="kroscek">Kroscek (${ks.length})</button>
+        <button type="button" class="spkd-tab${spkdTab === "ambil" ? " on" : ""}" data-st="ambil">Pengambilan (${na})</button>
+      </div>
+      <button class="sm" data-act="ambilnew" data-id="${esc(sp.id)}">+ Catat Pengambilan</button>
+    </div>
+    <div id="spkdGrid" class="spkd-grid mode-${spkdTab}">
+      <div id="spkdKForm" class="spkd-side ${showK ? "" : "hidden"}">
+        <div class="card">
+          <h2>Laporan kroscek baru</h2>
+          <label for="k_tgl">Tanggal kroscek</label><input id="k_tgl" type="date" value="${esc(keep ? keep.tgl : todayStr())}">
+          <label>Foto produksi</label>${photoHtml("k_")}
+          <label for="k_cat">Catatan cepat (1 tap)</label>
+          <div class="chips k-quick-chips" id="kQuickChips">${KROSCEK_CHIPS.map((t) => `<button type="button" class="chip" data-kq="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+          <textarea id="k_cat" rows="3" maxlength="1500" placeholder="Tap chip di atas atau tulis progres produksi..."></textarea>
+          <p class="err" id="k_err"></p>
+          <button id="k_save" style="width:100%">Simpan laporan kroscek</button>
+        </div>
+      </div>
+      <div class="spkd-main">
+        <div id="spkdPSec" class="card ${showP ? "" : "hidden"}">
+          <div class="card-h">
+            <div>
+              <h2>Riwayat pengambilan (${na})</h2>
+              <span class="muted">Catatan pengiriman barang yang masuk progres SPK</span>
+            </div>
+            <button class="btn-s sm" data-act="ambilnew" data-id="${esc(sp.id)}">+ Pengambilan</button>
+          </div>
+          ${evHtml(sp) || `<p class="muted">Belum ada catatan pengambilan.</p>`}
+        </div>
+        <div id="spkdKList" class="${showK ? "" : "hidden"}">
+          <div class="sec-head">
+            <h3>Riwayat laporan kroscek (${ks.length})</h3>
+          </div>
+          ${ks.map(kroscekItem).join("") || `<div class="card muted" style="text-align:center">Belum ada laporan kroscek untuk SPK ini.</div>`}
+        </div>
+      </div>
+    </div>`;
   FK = initPhotos("k_", keep ? keep.ph : [], () => ({
     nama: r.nama,
     lat: r.lat,
@@ -1941,8 +2084,10 @@ function renderSpkDetail() {
       $("spkdTabs")
         .querySelectorAll("[data-st]")
         .forEach((x) => x.classList.toggle("on", x.dataset.st === spkdTab));
-      $("spkdKSec").classList.toggle("hidden", spkdTab === "ambil");
-      $("spkdPSec").classList.toggle("hidden", spkdTab === "kroscek");
+      if ($("spkdGrid")) $("spkdGrid").className = `spkd-grid mode-${spkdTab}`;
+      if ($("spkdKForm")) $("spkdKForm").classList.toggle("hidden", spkdTab === "ambil");
+      if ($("spkdKList")) $("spkdKList").classList.toggle("hidden", spkdTab === "ambil");
+      if ($("spkdPSec")) $("spkdPSec").classList.toggle("hidden", spkdTab === "kroscek");
     };
   }
   if ($("kQuickChips")) {
@@ -3563,6 +3708,11 @@ $("keSave").onclick = () =>
   });
 
 document.addEventListener("click", (e) => {
+  const x = e.target.closest("[data-dlg-close]");
+  if (x) {
+    x.closest("dialog")?.close();
+    return;
+  }
   if (e.target.closest("[data-act]")) return;
   const g = e.target.closest("[data-go]");
   if (!g) return;
